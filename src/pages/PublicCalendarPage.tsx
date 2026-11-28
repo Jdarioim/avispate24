@@ -8,7 +8,6 @@ import { useCalendarProgress } from '../hooks/useCalendarProgress';
 import { useServerCountdown } from '../hooks/useServerCountdown';
 import { isSupabaseConfigured } from '../lib/supabase';
 import {
-  formatUnlockDateLongEs,
   getPublicCalendar,
   mapPublicCalendarToConfig,
   reactToDay,
@@ -153,17 +152,16 @@ export function PublicCalendarPage() {
       const previous = remoteReactions[day];
       const nextReaction: DoorReaction = {
         emoji: update.emoji ?? previous?.emoji ?? '❤️',
-        message: update.message ?? previous?.message ?? '',
+        message: update.message ?? '',
         time,
       };
 
-      // Actualización optimista inmediata
       setRemoteReactions((prev) => ({
         ...prev,
         [day]: nextReaction,
       }));
 
-      // En modo vista previa (draft) no enviamos RPC de reacción pública
+      // En vista previa de borrador no enviamos reacción pública
       if (loadState.kind === 'ready' && loadState.data.isPreview) {
         return;
       }
@@ -172,8 +170,8 @@ export function PublicCalendarPage() {
         const saved = await reactToDay(
           slug,
           day,
-          update.emoji ?? nextReaction.emoji,
-          update.message !== undefined ? update.message : null
+          nextReaction.emoji,
+          update.message ?? ''
         );
         setRemoteReactions((prev) => ({
           ...prev,
@@ -189,16 +187,7 @@ export function PublicCalendarPage() {
           },
         }));
       } catch {
-        // Revertir si el servidor rechaza la reacción
-        setRemoteReactions((prev) => {
-          const copy = { ...prev };
-          if (previous) {
-            copy[day] = previous;
-          } else {
-            delete copy[day];
-          }
-          return copy;
-        });
+        // Mantener UI tranquila si falla
       }
     },
     [loadState, remoteReactions, slug]
@@ -235,10 +224,10 @@ export function PublicCalendarPage() {
                   className="mb-2 text-[1.6rem] font-medium"
                   style={{ fontFamily: 'var(--font-serif)' }}
                 >
-                  Preparando tus puertas...
+                  Preparando tus 24 puertas...
                 </h1>
                 <p className="text-[0.9rem]" style={{ color: 'var(--text-secondary)' }}>
-                  Validando la hora oficial de Ecuador (UTC-5) en el servidor.
+                  Sincronizando con la hora oficial de Ecuador.
                 </p>
               </>
             )}
@@ -253,12 +242,12 @@ export function PublicCalendarPage() {
                   Supabase aún no está configurado
                 </h1>
                 <p className="mb-5 text-[0.9rem]" style={{ color: 'var(--text-secondary)' }}>
-                  Agrega <code className="font-mono">VITE_SUPABASE_URL</code> y{' '}
+                  Configura <code className="font-mono">VITE_SUPABASE_URL</code> y{' '}
                   <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> en tu archivo{' '}
-                  <code className="font-mono">.env</code> para abrir calendarios reales.
+                  <code className="font-mono">.env</code>.
                 </p>
-                <Link to="/" className="primary-cta inline-flex">
-                  Probar calendario demo ✨
+                <Link to="/" className="primary-cta inline-flex no-underline">
+                  Ir a Avíspate24 ✨
                 </Link>
               </>
             )}
@@ -271,16 +260,16 @@ export function PublicCalendarPage() {
                   style={{ fontFamily: 'var(--font-serif)' }}
                 >
                   {loadState.unpublished
-                    ? 'Este calendario aún está en borrador'
+                    ? 'Este calendario aún se está preparando'
                     : 'No encontramos este calendario'}
                 </h1>
                 <p className="mb-5 text-[0.9rem]" style={{ color: 'var(--text-secondary)' }}>
                   {loadState.unpublished
-                    ? 'Su creador todavía está terminando de preparar las sorpresas o activando su publicación.'
-                    : 'Verifica que el enlace sea correcto o pide a quien te lo envió que te lo comparta nuevamente.'}
+                    ? 'Quien lo está creando todavía está terminando de preparar las sorpresas.'
+                    : 'Verifica el enlace o pide a quien te lo envió que te lo comparta nuevamente.'}
                 </p>
-                <Link to="/" className="primary-cta inline-flex">
-                  Ir al inicio ✨
+                <Link to="/" className="primary-cta inline-flex no-underline">
+                  Ir a Avíspate24
                 </Link>
               </>
             )}
@@ -313,49 +302,40 @@ export function PublicCalendarPage() {
   }
 
   const { config, isPreview } = loadState.data;
-  const unlockedCount = config.doors.filter((d) => d.unlocked).length;
+  const totalHours = countdown.days * 24 + countdown.hours;
 
-  const countdownBanner = (
-    <div
-      className="inline-flex flex-wrap items-center justify-center gap-3 rounded-2xl px-4 py-2.5 text-[0.84rem]"
-      style={{
-        background:
-          'linear-gradient(135deg, rgba(232, 194, 122, 0.16), rgba(232, 194, 122, 0.06))',
-        border: '1px solid var(--border-strong)',
-        color: 'var(--text-primary)',
-      }}
-    >
-      {isPreview && (
-        <span className="rounded-full bg-[#e8c27a] px-2.5 py-0.5 text-[0.72rem] font-extrabold uppercase tracking-wider text-[#1c130a]">
-          Vista Previa
+  const countdownNode =
+    nextLockedDoor && countdown.isActive ? (
+      <div
+        className="inline-flex items-center gap-3 rounded-full px-5 py-2.5 text-[0.9rem] shadow-lg backdrop-blur-md"
+        style={{
+          background: 'var(--surface-glass)',
+          border: '1px solid var(--border-strong)',
+          color: 'var(--text-secondary)',
+        }}
+      >
+        <span>Próxima puerta en</span>
+        <span
+          className="font-mono text-[0.98rem] font-bold tracking-wider"
+          style={{ color: 'var(--accent-strong)' }}
+        >
+          {countdown.days > 0
+            ? `${countdown.days}d ${pad2(countdown.hours)}h ${pad2(countdown.minutes)}m ${pad2(countdown.seconds)}s`
+            : `${pad2(totalHours)}h ${pad2(countdown.minutes)}m ${pad2(countdown.seconds)}s`}
         </span>
-      )}
-
-      {nextLockedDoor && countdown.isActive ? (
-        <>
-          <span>
-            ⏳ Próxima puerta (<strong>Día {nextLockedDoor.day}</strong> ·{' '}
-            {formatUnlockDateLongEs(nextLockedDoor.unlockDate)}):
-          </span>
-          <span
-            className="rounded-full px-3 py-1 font-mono text-[0.84rem] font-bold tracking-wider"
-            style={{
-              background: 'rgba(0, 0, 0, 0.34)',
-              border: '1px solid var(--border-subtle)',
-              color: 'var(--accent-strong)',
-            }}
-          >
-            {countdown.days > 0 ? `${countdown.days}d ` : ''}
-            {pad2(countdown.hours)}:{pad2(countdown.minutes)}:{pad2(countdown.seconds)}
-          </span>
-        </>
-      ) : (
-        <span>
-          ✨ ¡Todas las puertas disponibles ({unlockedCount}/{config.duration}) están listas para abrir!
-        </span>
-      )}
-    </div>
-  );
+      </div>
+    ) : (
+      <div
+        className="inline-flex items-center gap-2 rounded-full px-5 py-2 text-[0.86rem] backdrop-blur-md"
+        style={{
+          background: 'var(--surface-glass)',
+          border: '1px solid var(--border-subtle)',
+          color: 'var(--accent-strong)',
+        }}
+      >
+        <span>✨ Todas tus puertas están listas para abrir</span>
+      </div>
+    );
 
   return (
     <CalendarExperienceView
@@ -363,13 +343,13 @@ export function PublicCalendarPage() {
       mode="public"
       theme={theme}
       onThemeChange={setTheme}
-      duration={config.duration}
-      onDurationChange={() => {}}
       openedDays={openedDays}
       reactions={remoteReactions}
       onMarkDoorOpened={markDoorOpened}
       onSaveReaction={handleSaveReaction}
-      heroBanner={countdownBanner}
+      heroBanner={countdownNode}
+      previewBackUrl={isPreview && previewToken ? `/editar/${previewToken}` : undefined}
+      showUnboxingInitial={!isPreview}
     />
   );
 }

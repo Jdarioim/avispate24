@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { Link } from 'react-router-dom';
 import { ChristmasGarland } from '../atmosphere/ChristmasGarland';
 import {
   ConfettiCanvas,
@@ -29,7 +30,6 @@ import { formatUnlockDateLongEs } from '../../services/calendarService';
 import type {
   CalendarConfig,
   CalendarDoor,
-  CalendarDuration,
   CalendarThemeId,
   DoorReaction,
 } from '../../types/calendar';
@@ -45,8 +45,6 @@ interface CalendarExperienceViewProps {
   mode: 'demo' | 'public';
   theme: CalendarThemeId;
   onThemeChange: (theme: CalendarThemeId) => void;
-  duration: CalendarDuration;
-  onDurationChange: (duration: CalendarDuration) => void;
   openedDays: number[];
   reactions: Record<number, DoorReaction>;
   onMarkDoorOpened: (day: number) => void;
@@ -56,6 +54,7 @@ interface CalendarExperienceViewProps {
   ) => unknown;
   onResetDemo?: () => void;
   heroBanner?: ReactNode;
+  previewBackUrl?: string;
   showUnboxingInitial?: boolean;
 }
 
@@ -64,14 +63,13 @@ export function CalendarExperienceView({
   mode,
   theme,
   onThemeChange,
-  duration,
-  onDurationChange,
   openedDays,
   reactions,
   onMarkDoorOpened,
   onSaveReaction,
   onResetDemo,
   heroBanner,
+  previewBackUrl,
   showUnboxingInitial = true,
 }: CalendarExperienceViewProps) {
   const [showUnboxing, setShowUnboxing] = useState(showUnboxingInitial);
@@ -86,12 +84,10 @@ export function CalendarExperienceView({
 
   const { message: toastMsg, visible: toastVisible, showToast } = useToast();
 
-  // Sincronizar data-theme en <html>
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  // Limpiar timers al desmontar
   useEffect(() => {
     return () => {
       if (openingTimerRef.current) clearTimeout(openingTimerRef.current);
@@ -115,18 +111,6 @@ export function CalendarExperienceView({
       soundEngine.playPaperClick();
     },
     [onThemeChange]
-  );
-
-  const handleDurationChange = useCallback(
-    (nextDuration: CalendarDuration) => {
-      if (nextDuration === duration) return;
-      soundEngine.playPaperClick();
-      setActiveModal(null);
-      setOpeningDay(null);
-      onDurationChange(nextDuration);
-      showToast(`✨ Cambiado a calendario de ${nextDuration} puertas`);
-    },
-    [duration, onDurationChange, showToast]
   );
 
   const handleToggleSound = useCallback(() => {
@@ -156,7 +140,7 @@ export function CalendarExperienceView({
           : `${door.day} de diciembre`;
 
         showToast(
-          `¡Sin hacer trampa! 🎄 Esta puerta se abre el ${dateLabel} a las 00:00 (hora Ecuador).`
+          `Esta puerta se abre el ${dateLabel} a las 00:00 (hora Ecuador).`
         );
         return;
       }
@@ -220,10 +204,10 @@ export function CalendarExperienceView({
   );
 
   const isStoriesModal = activeDoor?.experience.type === 'stories';
+  const isMinimalPublic = mode === 'public';
 
   return (
     <>
-      {/* Capas visuales de atmósfera */}
       <SnowCanvas />
       <ConfettiCanvas ref={confettiRef} />
       <ChristmasGarland />
@@ -235,64 +219,134 @@ export function CalendarExperienceView({
         onComplete={handleUnboxingComplete}
       />
 
-      {/* Aplicación principal */}
-      <div className="relative z-10 mx-auto max-w-[1080px] px-4 pt-9 pb-16">
-        <TopBar
-          brandName={calendar.brandName}
-          brandBadge={calendar.brandBadge}
-          theme={theme}
-          onThemeChange={handleThemeChange}
-          duration={duration}
-          onDurationChange={handleDurationChange}
-          showThemePicker={mode === 'demo'}
-          showDurationToggle={mode === 'demo'}
-          reactionCount={reactionCount}
-          onOpenCreatorFeed={handleOpenCreatorFeed}
-          soundEnabled={soundEnabled}
-          onToggleSound={handleToggleSound}
-        />
+      {/* Franja ultra fina solo en modo vista previa */}
+      {isMinimalPublic && previewBackUrl && (
+        <div
+          className="fixed inset-x-0 top-0 z-40 flex items-center justify-center gap-3 px-4 py-1.5 text-[0.74rem] backdrop-blur-md"
+          style={{
+            background: 'rgba(10, 16, 32, 0.85)',
+            borderBottom: '1px solid var(--border-subtle)',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          <span>Modo vista previa</span>
+          <Link
+            to={previewBackUrl}
+            className="font-bold underline"
+            style={{ color: 'var(--accent-strong)' }}
+          >
+            ← Volver al editor
+          </Link>
+        </div>
+      )}
+
+      {/* Botón flotante pequeño de sonido para vista minimalista del destinatario */}
+      {isMinimalPublic && (
+        <button
+          type="button"
+          aria-label={soundEnabled ? 'Silenciar sonido' : 'Activar sonido'}
+          title={soundEnabled ? 'Silenciar sonido' : 'Activar sonido'}
+          onClick={handleToggleSound}
+          className={`fixed right-4 z-30 grid h-10 w-10 place-items-center rounded-full text-[1.05rem] shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-95 ${
+            previewBackUrl ? 'top-11' : 'top-4'
+          }`}
+          style={{
+            background: 'var(--surface-glass)',
+            border: '1px solid var(--border-subtle)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          {soundEnabled ? '🔊' : '🔇'}
+        </button>
+      )}
+
+      <div
+        className={`relative z-10 mx-auto max-w-[1080px] px-4 pb-16 ${
+          isMinimalPublic
+            ? previewBackUrl
+              ? 'pt-14'
+              : 'pt-10'
+            : 'pt-9'
+        }`}
+      >
+        {!isMinimalPublic && (
+          <TopBar
+            brandName={calendar.brandName}
+            brandBadge={calendar.brandBadge}
+            theme={theme}
+            onThemeChange={handleThemeChange}
+            showThemePicker={mode === 'demo'}
+            reactionCount={reactionCount}
+            onOpenCreatorFeed={handleOpenCreatorFeed}
+            soundEnabled={soundEnabled}
+            onToggleSound={handleToggleSound}
+          />
+        )}
 
         <main>
-          <HeroHeader
-            titlePrefix={calendar.heroTitlePrefix}
-            titleEmphasis={calendar.heroTitleEmphasis}
-            subtitle={calendar.heroSubtitle}
-            unlockedDoors={unlockedDoors}
-            onQuickOpen={handleQuickOpen}
-            customBanner={heroBanner}
-          />
+          {isMinimalPublic ? (
+            <header className="mx-auto mb-7 max-w-[680px] text-center">
+              <h1
+                className="text-[clamp(2rem,5.2vw,3.15rem)] font-medium leading-[1.08]"
+                style={{ fontFamily: 'var(--font-serif)' }}
+              >
+                Para{' '}
+                <em className="italic" style={{ color: 'var(--accent-strong)' }}>
+                  {calendar.recipientName || 'ti'}
+                </em>
+              </h1>
+              {calendar.senderName && (
+                <p
+                  className="mt-1.5 text-[0.94rem] tracking-wide"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  De {calendar.senderName}
+                </p>
+              )}
+              {heroBanner && <div className="mt-5 flex justify-center">{heroBanner}</div>}
+            </header>
+          ) : (
+            <HeroHeader
+              titlePrefix={calendar.heroTitlePrefix}
+              titleEmphasis={calendar.heroTitleEmphasis}
+              subtitle={calendar.heroSubtitle}
+              unlockedDoors={unlockedDoors}
+              onQuickOpen={handleQuickOpen}
+              customBanner={heroBanner}
+            />
+          )}
 
           <AdventBoard
-            duration={duration}
+            duration={24}
             doors={calendar.doors}
             openedDays={openedDays}
             openingDay={openingDay}
             shakingDay={shakingDay}
-            readyLabel={mode === 'public' ? 'Abrir' : 'Probar'}
+            readyLabel={isMinimalPublic ? undefined : 'Probar'}
+            minimalStyle={isMinimalPublic}
             reactions={reactions}
             onDoorClick={handleDoorClick}
           />
 
-          <p
-            className="mt-6.5 text-center text-[0.8rem]"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            Bloqueo horario validado en servidor ({calendar.timezoneLabel}) ·
-            Experiencias táctiles 100% web sin instalar apps.
-          </p>
+          {!isMinimalPublic && (
+            <p
+              className="mt-6.5 text-center text-[0.8rem]"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Avíspate24 · Bloqueo horario validado en servidor ({calendar.timezoneLabel})
+            </p>
+          )}
         </main>
       </div>
 
-      {/* Toast flotante */}
       <Toast message={toastMsg} visible={toastVisible} />
 
-      {/* Modal reutilizable para las 5 experiencias y panel del creador */}
       <ExperienceModal
         open={activeModal !== null}
         isStories={isStoriesModal}
         onClose={handleCloseModal}
       >
-        {activeModal?.kind === 'creator-feed' && (
+        {!isMinimalPublic && activeModal?.kind === 'creator-feed' && (
           <CreatorFeedModal
             doors={calendar.doors}
             reactions={reactions}

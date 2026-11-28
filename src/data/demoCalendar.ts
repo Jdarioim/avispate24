@@ -2,7 +2,6 @@ import type {
   BentoLayoutSlot,
   CalendarConfig,
   CalendarDoor,
-  CalendarDuration,
   DoorExperience,
   ThemeOption,
 } from '../types/calendar';
@@ -16,7 +15,7 @@ export const THEME_OPTIONS: readonly ThemeOption[] = [
 export const REACTION_EMOJIS = ['🥹', '❤️', '😂', '🔥'] as const;
 
 /* ==========================================================================
-   EXPERIENCIAS INTERACTIVAS REUTILIZABLES (FASE 1 DEMO -> FASE 2 SUPABASE)
+   EXPERIENCIAS INTERACTIVAS REUTILIZABLES (DEMO 24 DÍAS - AVÍSPATE24)
    ========================================================================== */
 
 const POLAROID_DAY_1: DoorExperience = {
@@ -40,7 +39,7 @@ const SCRATCH_DAY_2: DoorExperience = {
   footnote: 'Válido todo el año · Sin excusas 🍷🍰',
   foilSubtitle: 'Sorpresa del 2 de diciembre',
   whatsappMessage:
-    '¡Acabo de abrir el Día 2 de mi calendario de adviento y reclamo mi vale! 🍽️✨ Vale por una cena sorpresa donde yo elija + postre sin mirar la cuenta 😋',
+    '¡Acabo de abrir el Día 2 de mi calendario Avíspate24 y reclamo mi vale! 🍽️✨ Vale por una cena sorpresa donde yo elija + postre sin mirar la cuenta 😋',
 };
 
 const VINYL_DAY_3: DoorExperience = {
@@ -72,58 +71,56 @@ const WAX_LETTER_DAY_4: DoorExperience = {
   signature: 'Siempre tuyo ✨',
 };
 
-function createFinaleStories(totalDays: CalendarDuration): DoorExperience {
-  return {
-    type: 'stories',
-    headerTag: `✨ Día ${totalDays} · Gran Final`,
-    slides: [
-      {
-        kind: 'hero-number',
-        bg: 'radial-gradient(circle at 50% 25%, #5c162b 0%, #190916 70%)',
-        number: totalDays,
-        headingPrefix: `${totalDays} puertas abiertas, `,
-        headingEmphasis: 'un solo corazón',
-        text: 'Llegamos al gran cierre. Cada día de este diciembre guardó un pedacito de nuestra historia.',
-        emojis: '🎄 ✨ 🥂',
-      },
-      {
-        kind: 'memories',
-        bg: 'radial-gradient(circle at 50% 25%, #193b4d 0%, #0a1426 70%)',
-        headingPrefix: 'Nuestros ',
-        headingEmphasis: 'mejores recuerdos',
-        text: 'Si tuviera que resumir este año en 3 fotos mentales contigo:',
-        polaroids: [
-          { emoji: '☕', caption: 'Cafés largos', bgColor: '#24355d', rotateDeg: -4 },
-          { emoji: '✈️', caption: 'Escapadas', bgColor: '#6e1d34', rotateDeg: 2 },
-          { emoji: '😂', caption: 'Mil risas', bgColor: '#174736', rotateDeg: -2 },
-        ],
-      },
-      {
-        kind: 'reasons',
-        bg: 'radial-gradient(circle at 50% 25%, #184936 0%, #071913 70%)',
-        headingPrefix: '3 cosas que ',
-        headingEmphasis: 'amo de ti',
-        reasons: [
-          '✨ La forma en la que iluminas cualquier lugar al que llegas.',
-          '💛 Tu paciencia y la paz que siento cuando estamos juntos.',
-          '🔥 Cómo conviertes un plan sencillo en mi recuerdo favorito.',
-        ],
-      },
-      {
-        kind: 'finale',
-        bg: 'radial-gradient(circle at 50% 25%, #73182a 0%, #1c0812 75%)',
-        emoji: '🎁',
-        headingPrefix: '¡Feliz Navidad, ',
-        headingEmphasis: 'mi regalo favorito!',
-        text: 'Gracias por caminar conmigo este 2026. Lo mejor de mi año no estuvo debajo del árbol, estuvo a mi lado todo el tiempo. ¡Por un 2027 lleno de nuevas aventuras!',
-        confettiButtonLabel: '🎉 Lanzar más confeti',
-      },
-    ],
-  };
-}
+const FINALE_STORIES_24: DoorExperience = {
+  type: 'stories',
+  headerTag: '✨ Día 24 · Gran Final',
+  slides: [
+    {
+      kind: 'hero-number',
+      bg: 'radial-gradient(circle at 50% 25%, #5c162b 0%, #190916 70%)',
+      number: 24,
+      headingPrefix: '24 puertas abiertas, ',
+      headingEmphasis: 'un solo corazón',
+      text: 'Llegamos al gran cierre. Cada día de este diciembre guardó un pedacito de nuestra historia.',
+      emojis: '🎄 ✨ 🥂',
+    },
+    {
+      kind: 'memories',
+      bg: 'radial-gradient(circle at 50% 25%, #193b4d 0%, #0a1426 70%)',
+      headingPrefix: 'Nuestros ',
+      headingEmphasis: 'mejores recuerdos',
+      text: 'Si tuviera que resumir este año en 3 fotos mentales contigo:',
+      polaroids: [
+        { emoji: '☕', caption: 'Cafés largos', bgColor: '#24355d', rotateDeg: -4 },
+        { emoji: '✈️', caption: 'Escapadas', bgColor: '#6e1d34', rotateDeg: 2 },
+        { emoji: '😂', caption: 'Mil risas', bgColor: '#174736', rotateDeg: -2 },
+      ],
+    },
+    {
+      kind: 'reasons',
+      bg: 'radial-gradient(circle at 50% 25%, #184936 0%, #071913 70%)',
+      headingPrefix: '3 cosas que ',
+      headingEmphasis: 'amo de ti',
+      reasons: [
+        '✨ La forma en la que iluminas cualquier lugar al que llegas.',
+        '💛 Tu paciencia y la paz que siento cuando estamos juntos.',
+        '🔥 Cómo conviertes un plan sencillo en mi recuerdo favorito.',
+      ],
+    },
+    {
+      kind: 'finale',
+      bg: 'radial-gradient(circle at 50% 25%, #73182a 0%, #1c0812 75%)',
+      emoji: '🎁',
+      headingPrefix: '¡Feliz Navidad, ',
+      headingEmphasis: 'mi regalo favorito!',
+      text: 'Gracias por caminar conmigo este 2026. Lo mejor de mi año no estuvo debajo del árbol, estuvo a mi lado todo el tiempo. ¡Por un 2027 lleno de nuevas aventuras!',
+      confettiButtonLabel: '🎉 Lanzar más confeti',
+    },
+  ],
+};
 
 /* ==========================================================================
-   LAYOUTS BENTO EXACTOS SIN HUECOS (4 COLS MÓVIL / 6 COLS DESKTOP)
+   LAYOUT BENTO EXACTO 24 PUERTAS (4 COLS MÓVIL / 6 COLS DESKTOP)
    ========================================================================== */
 
 export interface RawLayoutItem extends BentoLayoutSlot {
@@ -158,27 +155,7 @@ export const BENTO_LAYOUT_24: readonly RawLayoutItem[] = [
   { day: 6,  w: 2, h: 1, c6: 4, r6: 6, c4: 3, r4: 9, variant: 'a' },
 ];
 
-/**
- * Matriz Bento 12 días (24 celdas exactas sin huecos):
- * - Móvil: 4 columnas × 6 filas
- * - Desktop: 6 columnas × 4 filas
- */
-export const BENTO_LAYOUT_12: readonly RawLayoutItem[] = [
-  { day: 12, w: 2, h: 2, c6: 1, r6: 1, c4: 1, r4: 2, variant: 'a', special: true },
-  { day: 1,  w: 2, h: 1, c6: 3, r6: 1, c4: 1, r4: 1, variant: 'a' },
-  { day: 7,  w: 2, h: 1, c6: 5, r6: 1, c4: 3, r4: 1, variant: 'c' },
-  { day: 4,  w: 1, h: 1, c6: 3, r6: 2, c4: 4, r4: 2, variant: 'd' },
-  { day: 3,  w: 1, h: 2, c6: 4, r6: 2, c4: 3, r4: 2, variant: 'c' },
-  { day: 9,  w: 2, h: 1, c6: 5, r6: 2, c4: 1, r4: 4, variant: 'b' },
-  { day: 5,  w: 1, h: 2, c6: 1, r6: 3, c4: 1, r4: 5, variant: 'b' },
-  { day: 8,  w: 1, h: 2, c6: 2, r6: 3, c4: 2, r4: 5, variant: 'd' },
-  { day: 2,  w: 1, h: 1, c6: 3, r6: 3, c4: 4, r4: 3, variant: 'b' },
-  { day: 10, w: 1, h: 2, c6: 5, r6: 3, c4: 3, r4: 5, variant: 'c' },
-  { day: 11, w: 1, h: 2, c6: 6, r6: 3, c4: 4, r4: 5, variant: 'a' },
-  { day: 6,  w: 2, h: 1, c6: 3, r6: 4, c4: 3, r4: 4, variant: 'd' },
-];
-
-function buildDoor(item: RawLayoutItem, duration: CalendarDuration): CalendarDoor {
+function buildDoor(item: RawLayoutItem): CalendarDoor {
   const layout: BentoLayoutSlot = {
     w: item.w,
     h: item.h,
@@ -233,16 +210,16 @@ function buildDoor(item: RawLayoutItem, duration: CalendarDuration): CalendarDoo
       experience: WAX_LETTER_DAY_4,
     };
   }
-  if (item.day === duration) {
+  if (item.day === 24) {
     return {
-      day: duration,
+      day: 24,
       unlocked: true,
       thumb: '✨',
       shortLabel: 'Gran Final',
-      tag: `Día ${duration} · Especial Navidad`,
+      tag: 'Día 24 · Especial Navidad',
       isSpecialFinale: true,
       layout,
-      experience: createFinaleStories(duration),
+      experience: FINALE_STORIES_24,
     };
   }
 
@@ -257,33 +234,26 @@ function buildDoor(item: RawLayoutItem, duration: CalendarDuration): CalendarDoo
   };
 }
 
-export function createDemoCalendar(duration: CalendarDuration): CalendarConfig {
-  const layoutSource = duration === 24 ? BENTO_LAYOUT_24 : BENTO_LAYOUT_12;
-  return {
-    id: `demo-calendar-${duration}`,
-    slug: `para-ti-diciembre-2026-${duration}`,
-    brandName: `${duration} Puertas Vivas`,
-    brandBadge: 'Demo EC',
-    duration,
-    year: 2026,
-    timezoneLabel: 'UTC-5 Hora Ecuador',
-    defaultTheme: 'noche',
-    unboxingEyebrow: 'Un regalo hecho solo para ti',
-    unboxingTitlePrefix: 'Para ti · ',
-    unboxingTitleEmphasis: 'Diciembre 2026',
-    unboxingSubtitle: `${duration} días de recuerdos, música, cartas y sorpresas interactivas que cobran vida al tocarlas.`,
-    unboxingRecipient: 'Para mi persona favorita',
-    unboxingInnerTitle: '¡Feliz Diciembre!',
-    unboxingInnerSubtitle: `Tus ${duration} puertas te esperan`,
-    heroTitlePrefix: 'Tu calendario de diciembre, ',
-    heroTitleEmphasis: 'vivo en cada puerta',
-    heroSubtitle:
-      'Cada día desbloquea una experiencia táctil distinta. Al abrirlas, tu tablero se convierte en un mural de recuerdos y reacciones.',
-    doors: layoutSource.map((item) => buildDoor(item, duration)),
-  };
-}
-
-export const DEMO_CALENDARS: Record<CalendarDuration, CalendarConfig> = {
-  24: createDemoCalendar(24),
-  12: createDemoCalendar(12),
+export const DEMO_CALENDAR_24: CalendarConfig = {
+  id: 'avispate24-demo-24',
+  slug: 'para-ti-diciembre-2026',
+  brandName: 'Avíspate24',
+  brandBadge: 'Demo EC',
+  duration: 24,
+  year: 2026,
+  timezoneLabel: 'UTC-5 Hora Ecuador',
+  defaultTheme: 'noche',
+  unboxingEyebrow: 'Una experiencia emocional diaria',
+  unboxingTitlePrefix: 'Para ti · ',
+  unboxingTitleEmphasis: 'Diciembre 2026',
+  unboxingSubtitle:
+    '24 días de recuerdos, música, cartas y sorpresas interactivas que cobran vida al tocarlas.',
+  unboxingRecipient: 'Para mi persona favorita',
+  unboxingInnerTitle: '¡Feliz Diciembre!',
+  unboxingInnerSubtitle: 'Tus 24 puertas te esperan',
+  heroTitlePrefix: '24 puertas vivas, ',
+  heroTitleEmphasis: 'una emoción cada día',
+  heroSubtitle:
+    'No vendemos un calendario, vendemos una experiencia emocional diaria. Toca las puertas iluminadas para probar.',
+  doors: BENTO_LAYOUT_24.map(buildDoor),
 };

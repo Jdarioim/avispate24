@@ -14,16 +14,19 @@ import { VinylExperience } from '../components/experiences/VinylExperience';
 import { WaxLetterExperience } from '../components/experiences/WaxLetterExperience';
 import { Toast } from '../components/layout/Toast';
 import { ExperienceModal } from '../components/modal/ExperienceModal';
-import { DEMO_CALENDARS, THEME_OPTIONS } from '../data/demoCalendar';
+import { useAuth } from '../contexts/AuthContext';
+import { DEMO_CALENDAR_24, THEME_OPTIONS } from '../data/demoCalendar';
 import { LANDING_IDEAS_TABS, type LandingIdeaTab } from '../data/templates';
 import { useCalendarProgress } from '../hooks/useCalendarProgress';
 import { useToast } from '../hooks/useToast';
-import type {
-  CalendarDoor,
-  CalendarDuration,
-  CalendarThemeId,
-} from '../types/calendar';
-import { buildWhatsAppUrl, PACK_OPTIONS } from '../utils/envConfig';
+import type { CalendarDoor, CalendarThemeId } from '../types/calendar';
+import {
+  BRAND_DOMAIN,
+  BRAND_NAME,
+  BRAND_TAGLINE,
+  buildWhatsAppUrl,
+  PACK_OPTIONS,
+} from '../utils/envConfig';
 import { soundEngine, triggerHaptic } from '../utils/soundEngine';
 
 const EXPERIENCES_SHOWCASE = [
@@ -39,7 +42,7 @@ const EXPERIENCES_SHOWCASE = [
     tag: 'Cupón táctil',
     title: 'Raspa y Gana Dorado',
     description:
-      'El destinatario raspa la lámina dorada con el dedo para descubrir su vale y puede reclamarlo en 1 clic por WhatsApp.',
+      'Quien lo recibe raspa la lámina dorada con el dedo para descubrir su vale y puede reclamarlo en 1 clic por WhatsApp.',
   },
   {
     emoji: '💿',
@@ -57,7 +60,7 @@ const EXPERIENCES_SHOWCASE = [
   },
   {
     emoji: '✨',
-    tag: 'Gran Final Día 24 / 12',
+    tag: 'Gran Final Día 24',
     title: 'Stories con Confeti',
     description:
       'Un resumen estilo Instagram Stories con hasta 6 fotos favoritas del año, razones por las que le quieres y lluvia de confeti.',
@@ -67,33 +70,29 @@ const EXPERIENCES_SHOWCASE = [
 const FAQ_ITEMS = [
   {
     q: '¿Quien recibe el calendario tiene que descargar alguna app?',
-    a: 'No. Funciona 100% desde el navegador del celular o computadora con solo abrir el enlace o escanear la tarjeta QR. Además, si quiere, puede guardarlo en su pantalla de inicio como una app (PWA) en 2 segundos.',
+    a: 'No. Funciona 100% desde el navegador del celular con solo abrir su enlace personalizado (ej. avispate24.com/para/camila) o escanear la tarjeta QR. También puede guardarlo en su pantalla de inicio como PWA.',
   },
   {
     q: '¿Realmente no puede hacer trampa abriendo puertas antes de tiempo?',
     a: 'Exacto. El bloqueo horario se valida directamente en el servidor usando la hora oficial de Ecuador (UTC-5). Aunque cambie la hora de su celular, las puertas futuras siguen selladas hasta las 00:00 de cada día.',
   },
   {
-    q: '¿Cómo funciona el pago en Ecuador? ¿Puedo empezar gratis?',
-    a: 'Puedes crear tu borrador, cargar fotos, probar la vista previa y personalizar todo completamente gratis y sin tarjeta. Solo cuando estés listo para publicar y compartir, pagas por DeUna! o transferencia bancaria ecuatoriana enviando tu comprobante por WhatsApp.',
+    q: '¿Cómo funciona el pago en Ecuador y los créditos?',
+    a: 'Te registras gratis, armas hasta 5 borradores de 24 días y pruebas la vista previa sin costo. Cuando estés listo para publicar, compras un pack de 1, 2 o 3 créditos por DeUna! o transferencia ecuatoriana y activas cada calendario en 1 clic.',
   },
   {
     q: '¿Puedo editar o completar puertas después de publicarlo?',
-    a: '¡Sí! Guardas tu enlace privado de edición y puedes seguir editando o subiendo fotos en todas las puertas futuras cuya fecha aún no haya llegado. Las puertas que ya se abrieron quedan protegidas para no arruinar el recuerdo.',
-  },
-  {
-    q: '¿Qué pasa si compro un Pack de 2 o 3 calendarios?',
-    a: 'Creas cada borrador con sus propios nombres, fotos y tema (puedes combinar 12 y 24 días), nos envías los códigos de pedido por WhatsApp junto con un solo comprobante DeUna! o transferencia, y activamos todos al instante.',
+    a: '¡Sí! Desde tu cuenta en Mis Calendarios puedes seguir editando o subiendo fotos en todas las puertas futuras cuya fecha aún no haya llegado. Las puertas que ya se abrieron quedan protegidas para cuidar el recuerdo.',
   },
   {
     q: '¿Incluye tarjeta imprimible con código QR?',
-    a: 'Sí. Apenas se active tu calendario, desde tu editor puedes descargar una tarjeta navideña elegante en PNG con el nombre del destinatario y su código QR listo para imprimir, pegar en un chocolate o enviar por WhatsApp.',
+    a: 'Sí. Al publicar tu calendario con 1 crédito, descargas en 1 clic una tarjeta navideña elegante en PNG con el nombre del destinatario y su código QR lista para imprimir o enviar por WhatsApp.',
   },
 ];
 
 export function LandingPage() {
+  const { user } = useAuth();
   const [theme, setTheme] = useState<CalendarThemeId>('noche');
-  const [duration, setDuration] = useState<CalendarDuration>(24);
   const [activeIdeaTab, setActiveIdeaTab] = useState<LandingIdeaTab['id']>('pareja');
   const [activeDoorDay, setActiveDoorDay] = useState<number | null>(null);
   const [openingDay, setOpeningDay] = useState<number | null>(null);
@@ -105,9 +104,10 @@ export function LandingPage() {
 
   const { message: toastMsg, visible: toastVisible, showToast } = useToast();
 
-  const demoCalendar = DEMO_CALENDARS[duration];
   const { openedDays, reactions, markDoorOpened, saveReaction, resetProgress } =
-    useCalendarProgress(demoCalendar.id);
+    useCalendarProgress(DEMO_CALENDAR_24.id);
+
+  const startPath = user ? '/crear' : '/registro?next=/crear';
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -140,7 +140,7 @@ export function LandingPage() {
         if (shakingTimerRef.current) clearTimeout(shakingTimerRef.current);
         shakingTimerRef.current = setTimeout(() => setShakingDay(null), 460);
         showToast(
-          `🔒 Puerta bloqueada en la demo. Prueba las puertas 1, 2, 3, 4 y ${duration} (Gran Final).`
+          '🔒 Puerta bloqueada en la demo. Prueba las puertas 1, 2, 3, 4 y 24 (Gran Final).'
         );
         return;
       }
@@ -161,38 +161,42 @@ export function LandingPage() {
         setActiveDoorDay(door.day);
       }, 450);
     },
-    [duration, markDoorOpened, openedDays, showToast]
+    [markDoorOpened, openedDays, showToast]
   );
 
   const handleQuickOpen = useCallback(
     (day: number) => {
-      const target = demoCalendar.doors.find((d) => d.day === day);
+      const target = DEMO_CALENDAR_24.doors.find((d) => d.day === day);
       if (!target) return;
       handleDoorClick(target);
     },
-    [demoCalendar.doors, handleDoorClick]
+    [handleDoorClick]
   );
 
   const unlockedDemoDoors = useMemo(
-    () => demoCalendar.doors.filter((d) => d.unlocked).sort((a, b) => a.day - b.day),
-    [demoCalendar.doors]
+    () =>
+      DEMO_CALENDAR_24.doors
+        .filter((d) => d.unlocked)
+        .sort((a, b) => a.day - b.day),
+    []
   );
 
   const activeDoor = useMemo(
-    () => demoCalendar.doors.find((d) => d.day === activeDoorDay) ?? null,
-    [activeDoorDay, demoCalendar.doors]
+    () => DEMO_CALENDAR_24.doors.find((d) => d.day === activeDoorDay) ?? null,
+    [activeDoorDay]
   );
 
   const currentIdeasTab = useMemo(
     () =>
-      LANDING_IDEAS_TABS.find((t) => t.id === activeIdeaTab) ?? LANDING_IDEAS_TABS[0],
+      LANDING_IDEAS_TABS.find((t) => t.id === activeIdeaTab) ??
+      LANDING_IDEAS_TABS[0],
     [activeIdeaTab]
   );
 
   const businessWhatsappUrl = useMemo(
     () =>
       buildWhatsAppUrl(
-        '¡Hola! Tengo una cafetería / marca y quiero información sobre el calendario de adviento de cupones para negocios (desde $45).'
+        `¡Hola ${BRAND_NAME}! Tengo una cafetería / marca y quiero información sobre el calendario de 24 cupones para negocios (desde $45).`
       ),
     []
   );
@@ -204,7 +208,7 @@ export function LandingPage() {
       <ChristmasGarland />
 
       <div className="relative z-10 mx-auto max-w-[1100px] px-4 pt-9 pb-28 sm:pb-20">
-        {/* Navegación superior */}
+        {/* Navbar */}
         <header
           className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 backdrop-blur-md"
           style={{
@@ -224,47 +228,75 @@ export function LandingPage() {
             </span>
             <div>
               <div
-                className="text-[1.08rem] font-bold leading-tight"
-                style={{ fontFamily: 'var(--font-serif)', color: 'var(--text-primary)' }}
+                className="text-[1.12rem] font-bold leading-tight"
+                style={{
+                  fontFamily: 'var(--font-serif)',
+                  color: 'var(--text-primary)',
+                }}
               >
-                24 Puertas Vivas
+                {BRAND_NAME}
               </div>
-              <div className="text-[0.68rem] uppercase tracking-[0.12em]" style={{ color: 'var(--accent)' }}>
-                Ecuador · Edición 2026
+              <div
+                className="text-[0.66rem] uppercase tracking-[0.12em]"
+                style={{ color: 'var(--accent)' }}
+              >
+                Ecuador · 24 Días
               </div>
             </div>
           </Link>
 
-          <nav className="hidden items-center gap-5 text-[0.84rem] font-semibold md:flex" style={{ color: 'var(--text-secondary)' }}>
-            <a href="#demo" className="hover:text-white transition-colors">
+          <nav
+            className="hidden items-center gap-5 text-[0.84rem] font-semibold md:flex"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <a href="#demo" className="transition-colors hover:text-white">
               Demo viva
             </a>
-            <a href="#experiencias" className="hover:text-white transition-colors">
+            <a href="#experiencias" className="transition-colors hover:text-white">
               Experiencias
             </a>
-            <a href="#ideas" className="hover:text-white transition-colors">
+            <a href="#ideas" className="transition-colors hover:text-white">
               Ideas
             </a>
-            <a href="#precios" className="hover:text-white transition-colors">
+            <a href="#precios" className="transition-colors hover:text-white">
               Precios
             </a>
-            <a href="#faq" className="hover:text-white transition-colors">
+            <a href="#faq" className="transition-colors hover:text-white">
               FAQ
             </a>
           </nav>
 
-          <Link
-            to="/crear"
-            className="primary-cta !px-4 !py-2 !text-[0.82rem] no-underline"
-          >
-            Crear gratis →
-          </Link>
+          <div className="flex items-center gap-2">
+            {user ? (
+              <Link
+                to="/mis-calendarios"
+                className="primary-cta !px-4 !py-2 !text-[0.82rem] no-underline"
+              >
+                Mis calendarios →
+              </Link>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className="soft-btn !px-3.5 !py-2 !text-[0.8rem] no-underline"
+                >
+                  Entrar
+                </Link>
+                <Link
+                  to={startPath}
+                  className="primary-cta !px-4 !py-2 !text-[0.82rem] no-underline"
+                >
+                  Crear gratis →
+                </Link>
+              </>
+            )}
+          </div>
         </header>
 
         {/* HERO */}
-        <section className="mx-auto mb-14 max-w-[820px] pt-2 text-center">
+        <section className="mx-auto mb-14 max-w-[840px] pt-2 text-center">
           <div
-            className="mb-4 inline-flex flex-wrap items-center justify-center gap-2 rounded-full px-4 py-1.5 text-[0.76rem] font-bold uppercase tracking-[0.12em]"
+            className="mb-4 inline-flex flex-wrap items-center justify-center gap-2 rounded-full px-4 py-1.5 text-[0.76rem] font-bold uppercase tracking-[0.1em]"
             style={{
               background: 'rgba(232, 194, 122, 0.14)',
               border: '1px solid var(--border-strong)',
@@ -277,27 +309,31 @@ export function LandingPage() {
           </div>
 
           <h1
-            className="mb-4 text-[clamp(2.1rem,5.4vw,3.6rem)] font-semibold leading-[1.08]"
+            className="mb-4 text-[clamp(2.1rem,5.4vw,3.65rem)] font-semibold leading-[1.08]"
             style={{ fontFamily: 'var(--font-serif)' }}
           >
-            Regala 24 días de recuerdos que{' '}
+            {BRAND_TAGLINE.split(',')[0]},{' '}
             <em className="italic" style={{ color: 'var(--accent-strong)' }}>
-              cobran vida al tocarlos
+              {BRAND_TAGLINE.split(',')[1]?.trim() ||
+                'vendemos una experiencia emocional diaria.'}
             </em>
           </h1>
 
           <p
-            className="mx-auto mb-7 max-w-[640px] text-[clamp(0.96rem,2.1vw,1.12rem)] leading-relaxed"
+            className="mx-auto mb-7 max-w-[650px] text-[clamp(0.96rem,2.1vw,1.12rem)] leading-relaxed"
             style={{ color: 'var(--text-secondary)' }}
           >
-            Crea en minutos un calendario de adviento interactivo con fotos Polaroid 3D,
-            cupones Raspa y Gana, vinilo musical y cartas selladas con cera. Sin descargar apps
-            y con bloqueo horario real de Ecuador (UTC-5).
+            Crea en minutos tu regalo de <strong>24 días</strong> con enlace propio (
+            <span className="font-mono text-[0.92em]" style={{ color: 'var(--accent-strong)' }}>
+              {BRAND_DOMAIN}/para/nombre
+            </span>
+            ), fotos Polaroid 3D, Raspa y Gana, vinilo musical y cartas con sello de cera.
+            Sin descargar apps y con bloqueo real hora Ecuador (UTC-5).
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3">
             <Link
-              to="/crear"
+              to={startPath}
               className="primary-cta !px-7 !py-3.5 !text-[0.98rem] no-underline"
             >
               Crear mi calendario gratis →
@@ -314,7 +350,7 @@ export function LandingPage() {
             className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[0.8rem]"
             style={{ color: 'var(--text-muted)' }}
           >
-            <span>✓ Sin registro ni contraseña</span>
+            <span>✓ Formato exclusivo de 24 días</span>
             <span>✓ Plantillas listas editables</span>
             <span>✓ Pago con DeUna! o transferencia</span>
             <span>✓ Tarjeta QR imprimible incluida</span>
@@ -337,69 +373,32 @@ export function LandingPage() {
               >
                 Toca las puertas iluminadas de esta{' '}
                 <em className="italic" style={{ color: 'var(--accent-strong)' }}>
-                  demo en vivo
+                  demo de 24 días
                 </em>
               </h2>
             </div>
 
-            {/* Selector de temas y duración */}
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              <div
-                className="inline-flex items-center gap-1 rounded-full p-1"
-                style={{
-                  background: 'var(--surface-glass)',
-                  border: '1px solid var(--border-subtle)',
-                }}
-              >
-                {THEME_OPTIONS.map((opt) => {
-                  const active = theme === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        soundEngine.playPaperClick();
-                        setTheme(opt.id);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.76rem] font-semibold transition-all"
-                      style={
-                        active
-                          ? {
-                              background: 'var(--accent)',
-                              color: 'var(--accent-contrast)',
-                            }
-                          : { color: 'var(--text-secondary)' }
-                      }
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full border border-white/40"
-                        style={{ background: opt.swatchColor }}
-                      />
-                      <span>{opt.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div
-                className="inline-flex items-center gap-1 rounded-full p-1"
-                style={{
-                  background: 'var(--surface-glass)',
-                  border: '1px solid var(--border-subtle)',
-                }}
-              >
-                {([24, 12] as CalendarDuration[]).map((d) => (
+            {/* Selector de los 3 temas */}
+            <div
+              className="inline-flex flex-wrap items-center justify-center gap-1 rounded-full p-1"
+              style={{
+                background: 'var(--surface-glass)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              {THEME_OPTIONS.map((opt) => {
+                const active = theme === opt.id;
+                return (
                   <button
-                    key={d}
+                    key={opt.id}
                     type="button"
                     onClick={() => {
                       soundEngine.playPaperClick();
-                      setDuration(d);
-                      setActiveDoorDay(null);
+                      setTheme(opt.id);
                     }}
-                    className="rounded-full px-3 py-1.5 text-[0.76rem] font-bold transition-all"
+                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.76rem] font-semibold transition-all"
                     style={
-                      duration === d
+                      active
                         ? {
                             background: 'var(--accent)',
                             color: 'var(--accent-contrast)',
@@ -407,14 +406,17 @@ export function LandingPage() {
                         : { color: 'var(--text-secondary)' }
                     }
                   >
-                    {d} días
+                    <span
+                      className="h-2.5 w-2.5 rounded-full border border-white/40"
+                      style={{ background: opt.swatchColor }}
+                    />
+                    <span>{opt.label}</span>
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
           </div>
 
-          {/* Accesos rápidos a las 5 experiencias jugables */}
           <div className="mb-4 flex flex-wrap items-center justify-center gap-2 md:justify-start">
             {unlockedDemoDoors.map((door) => (
               <button
@@ -445,8 +447,8 @@ export function LandingPage() {
           </div>
 
           <AdventBoard
-            duration={duration}
-            doors={demoCalendar.doors}
+            duration={24}
+            doors={DEMO_CALENDAR_24.doors}
             openedDays={openedDays}
             openingDay={openingDay}
             shakingDay={shakingDay}
@@ -525,7 +527,7 @@ export function LandingPage() {
         {/* ¿NO SABES QUÉ PONER? */}
         <section id="ideas" className="mb-18 scroll-mt-10">
           <div
-            className="rounded-[28px] p-6 sm:p-8 backdrop-blur-md"
+            className="rounded-[28px] p-6 backdrop-blur-md sm:p-8"
             style={{
               background: 'var(--surface-glass)',
               border: '1px solid var(--border-subtle)',
@@ -544,7 +546,7 @@ export function LandingPage() {
               >
                 ¿No sabes qué poner en{' '}
                 <em className="italic" style={{ color: 'var(--accent-strong)' }}>
-                  cada puerta
+                  las 24 puertas
                 </em>
                 ?
               </h2>
@@ -611,16 +613,16 @@ export function LandingPage() {
 
             <div className="mt-6 text-center">
               <Link
-                to="/crear"
+                to={startPath}
                 className="primary-cta inline-flex !px-6 !py-3 !text-[0.9rem] no-underline"
               >
-                Usar una plantilla lista editable →
+                Usar una plantilla lista de 24 días →
               </Link>
             </div>
           </div>
         </section>
 
-        {/* PRECIOS EN USD */}
+        {/* PRECIOS EN USD (PACKS DE CRÉDITOS 24 DÍAS) */}
         <section id="precios" className="mb-18 scroll-mt-10">
           <div className="mb-8 text-center">
             <span
@@ -639,11 +641,11 @@ export function LandingPage() {
               </em>
             </h2>
             <p
-              className="mx-auto mt-2 max-w-[560px] text-[0.92rem]"
+              className="mx-auto mt-2 max-w-[580px] text-[0.92rem]"
               style={{ color: 'var(--text-secondary)' }}
             >
-              Ármalo gratis ahora mismo y paga por DeUna! o transferencia únicamente cuando
-              estés feliz con la vista previa.
+              Crea tus borradores de 24 días gratis y usa tus créditos para publicar al
+              instante cuando estés feliz con la vista previa.
             </p>
           </div>
 
@@ -676,7 +678,10 @@ export function LandingPage() {
                     </span>
                   )}
 
-                  <div className="mb-1 text-[0.82rem] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-strong)' }}>
+                  <div
+                    className="mb-1 text-[0.82rem] font-bold uppercase tracking-wider"
+                    style={{ color: 'var(--accent-strong)' }}
+                  >
                     {pack.name}
                   </div>
                   <div className="mb-1 flex items-baseline gap-2">
@@ -690,14 +695,23 @@ export function LandingPage() {
                       USD
                     </span>
                   </div>
-                  <div className="mb-4 text-[0.8rem] font-semibold" style={{ color: 'var(--accent)' }}>
+                  <div
+                    className="mb-4 text-[0.8rem] font-semibold"
+                    style={{ color: 'var(--accent)' }}
+                  >
                     {pack.unitLabel}
                   </div>
-                  <p className="mb-5 text-[0.86rem]" style={{ color: 'var(--text-secondary)' }}>
+                  <p
+                    className="mb-5 text-[0.86rem]"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
                     {pack.description}
                   </p>
 
-                  <ul className="mb-6 flex flex-1 list-none flex-col gap-2.5 p-0 text-[0.84rem]" style={{ color: 'var(--text-primary)' }}>
+                  <ul
+                    className="mb-6 flex flex-1 list-none flex-col gap-2.5 p-0 text-[0.84rem]"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
                     {pack.features.map((feat) => (
                       <li key={feat} className="flex items-start gap-2">
                         <span style={{ color: 'var(--accent-strong)' }}>✓</span>
@@ -707,10 +721,10 @@ export function LandingPage() {
                   </ul>
 
                   <Link
-                    to="/crear"
+                    to={startPath}
                     className={`${
                       isFeatured ? 'primary-cta' : 'soft-btn is-accent'
-                    } w-full justify-center text-center !py-3 no-underline`}
+                    } w-full justify-center !py-3 text-center no-underline`}
                   >
                     Empezar gratis →
                   </Link>
@@ -741,9 +755,12 @@ export function LandingPage() {
               >
                 ¿Tienes cafetería, tienda o marca? Crea tu calendario de cupones desde $45
               </h3>
-              <p className="mt-0.5 text-[0.84rem]" style={{ color: 'var(--text-secondary)' }}>
+              <p
+                className="mt-0.5 text-[0.84rem]"
+                style={{ color: 'var(--text-secondary)' }}
+              >
                 Fideliza clientes en diciembre con 24 puertas de descuentos, premios Raspa y
-                Gana, tu logo y enlace personalizado.
+                Gana, tu logo y enlace {BRAND_DOMAIN}/para/tu-marca.
               </p>
             </div>
             <a
@@ -809,13 +826,18 @@ export function LandingPage() {
           className="border-t pt-6 text-center text-[0.8rem]"
           style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
         >
-          <p>
-            24 Puertas Vivas · Hecho con cariño en Ecuador 🇪🇨 · Bloqueo real UTC-5 ·
-            Experiencias 100% web.
+          <p className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
+            {BRAND_NAME} · {BRAND_TAGLINE}
           </p>
-          <div className="mt-2 flex items-center justify-center gap-4">
-            <Link to="/crear" className="underline hover:text-white">
+          <p className="mt-1">
+            Hecho con cariño en Ecuador 🇪🇨 · Bloqueo real UTC-5 · {BRAND_DOMAIN}/para/nombre
+          </p>
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-4">
+            <Link to={startPath} className="underline hover:text-white">
               Crear calendario
+            </Link>
+            <Link to="/mis-calendarios" className="underline hover:text-white">
+              Mis calendarios
             </Link>
             <Link to="/demo" className="underline hover:text-white">
               Demo pantalla completa
@@ -836,13 +858,13 @@ export function LandingPage() {
         }}
       >
         <div>
-          <div className="text-[0.8rem] font-bold">Empieza gratis hoy</div>
+          <div className="text-[0.8rem] font-bold">{BRAND_NAME} · 24 días</div>
           <div className="text-[0.7rem]" style={{ color: 'var(--accent-strong)' }}>
-            Paga solo al publicar · Desde $3.33
+            Empieza gratis · Desde $3.33
           </div>
         </div>
         <Link
-          to="/crear"
+          to={startPath}
           className="primary-cta !px-5 !py-2.5 !text-[0.84rem] no-underline"
         >
           Empezar gratis

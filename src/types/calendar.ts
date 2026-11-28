@@ -2,12 +2,7 @@ export type CalendarThemeId = 'noche' | 'clasica' | 'bosque';
 
 export type DbCalendarTheme = 'gala' | 'regalo' | 'polo';
 export type DbCalendarStatus = 'draft' | 'published';
-export type DbPlanType =
-  | 'standard_12'
-  | 'standard_24'
-  | 'custom_12'
-  | 'custom_24'
-  | 'business';
+export type DbPlanType = 'standard_24' | 'custom_24' | 'business';
 export type DbDoor24Style = 'lazo' | 'dorada' | 'doble';
 export type DbExperienceType =
   | 'polaroid'
@@ -16,7 +11,13 @@ export type DbExperienceType =
   | 'envelope'
   | 'stories';
 
-export type CalendarDuration = 12 | 24;
+export type CalendarDuration = 24;
+
+export interface DayReactionEntry {
+  emoji: string;
+  note: string;
+  created_at: string;
+}
 
 export type DoorVariant = 'a' | 'b' | 'c' | 'd';
 

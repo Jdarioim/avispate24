@@ -7,6 +7,7 @@ interface AdventDoorProps {
   isOpening: boolean;
   isShaking: boolean;
   readyLabel?: string;
+  minimalStyle?: boolean;
   reaction?: DoorReaction;
   onDoorClick: (door: CalendarDoor) => void;
 }
@@ -17,6 +18,7 @@ export function AdventDoor({
   isOpening,
   isShaking,
   readyLabel = 'Probar',
+  minimalStyle = false,
   reaction,
   onDoorClick,
 }: AdventDoorProps) {
@@ -38,6 +40,14 @@ export function AdventDoor({
     .filter(Boolean)
     .join(' ');
 
+  const minimalReadyGlowStyle: CSSProperties | undefined =
+    minimalStyle && door.unlocked && !door.isSpecialFinale
+      ? {
+          boxShadow:
+            'inset 0 0 0 1px rgba(246, 217, 156, 0.48), 0 0 18px rgba(232, 194, 122, 0.16)',
+        }
+      : undefined;
+
   return (
     <div className="door-slot" style={slotStyle}>
       <button
@@ -50,7 +60,7 @@ export function AdventDoor({
         data-special={door.isSpecialFinale ? 'finale' : undefined}
         aria-label={
           door.unlocked
-            ? `Puerta ${door.day}, lista para abrir`
+            ? `Puerta ${door.day}, disponible`
             : `Puerta ${door.day}, bloqueada hasta el ${door.day} de diciembre`
         }
         onClick={() => onDoorClick(door)}
@@ -58,7 +68,7 @@ export function AdventDoor({
         {/* Interior de la puerta (collage vivo) */}
         <span className="door-cavity" aria-hidden="true">
           <span className="cavity-glow" />
-          {reaction?.emoji && (
+          {!minimalStyle && reaction?.emoji && (
             <span className="cavity-reaction-pill">{reaction.emoji}</span>
           )}
           <span className="relative z-[2] flex w-full flex-col items-center justify-center gap-1">
@@ -117,15 +127,29 @@ export function AdventDoor({
             </span>
           </span>
         ) : (
-          <span className="door-leaf" aria-hidden="true">
-            <span className="relative z-[2] flex w-full items-center justify-between">
+          <span
+            className="door-leaf"
+            aria-hidden="true"
+            style={minimalReadyGlowStyle}
+          >
+            <span className="relative z-[2] flex w-full items-center justify-end">
               {door.unlocked ? (
-                <span className="rounded-full bg-[#e8c27a]/95 px-2 py-0.5 text-[0.62rem] font-extrabold uppercase tracking-[0.06em] text-[#261408] shadow-[0_2px_8px_rgba(0,0,0,0.25)]">
-                  {readyLabel}
-                </span>
+                minimalStyle ? (
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{
+                      background: 'var(--accent-strong)',
+                      boxShadow: '0 0 10px rgba(246, 217, 156, 0.9)',
+                    }}
+                  />
+                ) : (
+                  <span className="mr-auto rounded-full bg-[#e8c27a]/95 px-2 py-0.5 text-[0.62rem] font-extrabold uppercase tracking-[0.06em] text-[#261408] shadow-[0_2px_8px_rgba(0,0,0,0.25)]">
+                    {readyLabel}
+                  </span>
+                )
               ) : (
                 <svg
-                  className="h-3.5 w-3.5 opacity-50"
+                  className="mr-auto h-3.5 w-3.5 opacity-45"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"

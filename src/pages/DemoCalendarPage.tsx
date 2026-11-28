@@ -1,25 +1,21 @@
 import { useState } from 'react';
 import { CalendarExperienceView } from '../components/calendar/CalendarExperienceView';
-import { DEMO_CALENDARS } from '../data/demoCalendar';
+import { DEMO_CALENDAR_24 } from '../data/demoCalendar';
 import { useCalendarProgress } from '../hooks/useCalendarProgress';
-import type { CalendarDuration, CalendarThemeId } from '../types/calendar';
+import type { CalendarThemeId } from '../types/calendar';
 
 export function DemoCalendarPage() {
-  const [duration, setDuration] = useState<CalendarDuration>(24);
   const [theme, setTheme] = useState<CalendarThemeId>('noche');
 
-  const calendar = DEMO_CALENDARS[duration];
   const { openedDays, reactions, markDoorOpened, saveReaction, resetProgress } =
-    useCalendarProgress(calendar.id);
+    useCalendarProgress(DEMO_CALENDAR_24.id);
 
   return (
     <CalendarExperienceView
-      calendar={calendar}
+      calendar={DEMO_CALENDAR_24}
       mode="demo"
       theme={theme}
       onThemeChange={setTheme}
-      duration={duration}
-      onDurationChange={setDuration}
       openedDays={openedDays}
       reactions={reactions}
       onMarkDoorOpened={markDoorOpened}

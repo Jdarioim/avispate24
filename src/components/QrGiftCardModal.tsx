@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import { QRCodeCanvas } from 'qrcode.react';
-import type { CalendarDuration, DbCalendarTheme } from '../types/calendar';
+import type { DbCalendarTheme } from '../types/calendar';
+import { BRAND_DOMAIN, BRAND_NAME } from '../utils/envConfig';
 
 interface QrGiftCardModalProps {
   open: boolean;
@@ -10,7 +11,6 @@ interface QrGiftCardModalProps {
   senderName: string;
   slug: string;
   theme: DbCalendarTheme;
-  totalDays: CalendarDuration;
   hasPin?: boolean;
   onToast?: (msg: string) => void;
 }
@@ -67,7 +67,6 @@ export function QrGiftCardModal({
   senderName,
   slug,
   theme,
-  totalDays,
   hasPin,
   onToast,
 }: QrGiftCardModalProps) {
@@ -77,6 +76,7 @@ export function QrGiftCardModal({
   if (!open) return null;
 
   const publicUrl = `${window.location.origin}/para/${slug}`;
+  const displayUrl = `${BRAND_DOMAIN}/para/${slug}`;
   const palette = CARD_PALETTES[theme] ?? CARD_PALETTES.gala;
 
   const handleDownloadPng = async () => {
@@ -88,7 +88,7 @@ export function QrGiftCardModal({
         cacheBust: true,
       });
       const link = document.createElement('a');
-      link.download = `tarjeta-navidad-${slug}.png`;
+      link.download = `avispate24-tarjeta-${slug}.png`;
       link.href = dataUrl;
       link.click();
       onToast?.('🎄 Tarjeta QR descargada en PNG');
@@ -134,7 +134,6 @@ export function QrGiftCardModal({
           </button>
         </div>
 
-        {/* Tarjeta exportable a PNG */}
         <div
           ref={cardRef}
           style={{
@@ -149,7 +148,6 @@ export function QrGiftCardModal({
             boxShadow: '0 20px 50px rgba(0, 0, 0, 0.45)',
           }}
         >
-          {/* Marco interior decorativo */}
           <div
             style={{
               position: 'absolute',
@@ -177,7 +175,7 @@ export function QrGiftCardModal({
                 marginBottom: '14px',
               }}
             >
-              ✨ {totalDays} Puertas Vivas · Navidad ✨
+              ✨ {BRAND_NAME} · 24 Días ✨
             </div>
 
             <div
@@ -202,10 +200,10 @@ export function QrGiftCardModal({
                 marginBottom: '20px',
               }}
             >
-              Un regalo especial de parte de <strong style={{ color: palette.textPrimary }}>{senderName}</strong>
+              Una experiencia diaria de parte de{' '}
+              <strong style={{ color: palette.textPrimary }}>{senderName}</strong>
             </div>
 
-            {/* Código QR en marco crema */}
             <div
               style={{
                 display: 'inline-flex',
@@ -261,7 +259,7 @@ export function QrGiftCardModal({
                   fontWeight: 700,
                 }}
               >
-                🔒 Este regalo está protegido con PIN secreto
+                🔒 Protegido con PIN secreto
               </p>
             )}
 
@@ -274,7 +272,7 @@ export function QrGiftCardModal({
                 wordBreak: 'break-all',
               }}
             >
-              {publicUrl.replace(/^https?:\/\//, '')}
+              {displayUrl}
             </div>
           </div>
         </div>

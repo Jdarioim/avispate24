@@ -7,11 +7,13 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ChristmasGarland } from '../components/atmosphere/ChristmasGarland';
 import { SnowCanvas } from '../components/atmosphere/SnowCanvas';
+import { BuyCreditsModal } from '../components/BuyCreditsModal';
 import { Toast } from '../components/layout/Toast';
 import { QrGiftCardModal } from '../components/QrGiftCardModal';
+import { useAuth } from '../contexts/AuthContext';
 import { THEME_OPTIONS } from '../data/demoCalendar';
 import { QUICK_IDEAS_BY_EXPERIENCE } from '../data/templates';
 import { useToast } from '../hooks/useToast';
@@ -21,6 +23,7 @@ import {
   formatUnlockDateLongEs,
   getCalendarForEdit,
   isDayPayloadFilled,
+  publishMyCalendar,
   saveCalendarDay,
   uiThemeToDbTheme,
   updateCalendarMeta,
@@ -29,19 +32,14 @@ import {
   type EditableCalendarMeta,
 } from '../services/calendarService';
 import type {
+  DayReactionEntry,
   DbCalendarTheme,
   DbDoor24Style,
   DbExperienceType,
 } from '../types/calendar';
-import { upsertSavedDraft } from '../utils/draftsStorage';
-import {
-  buildWhatsAppUrl,
-  PACK_OPTIONS,
-  PAYMENT_DETAILS,
-  type PackOption,
-} from '../utils/envConfig';
+import { BRAND_NAME, buildWhatsAppUrl } from '../utils/envConfig';
 
-type EditorTab = 'doors' | 'settings';
+type EditorTab = 'doors' | 'reactions' | 'settings';
 
 const EXPERIENCE_META: Record<
   DbExperienceType,
@@ -74,7 +72,11 @@ const EXPERIENCE_META: Record<
   },
 };
 
-const DOOR24_OPTIONS: readonly { id: DbDoor24Style; label: string; emoji: string }[] = [
+const DOOR24_OPTIONS: readonly {
+  id: DbDoor24Style;
+  label: string;
+  emoji: string;
+}[] = [
   { id: 'lazo', label: 'Lazo Festivo', emoji: '🎀' },
   { id: 'dorada', label: 'Puerta Dorada', emoji: '✨' },
   { id: 'doble', label: 'Doble Hoja', emoji: '🚪' },
@@ -88,25 +90,20 @@ interface StoryPhotoItem {
 interface DayDraftForm {
   experienceType: DbExperienceType;
   title: string;
-  // Polaroid
   imageUrl: string;
   captionRevealed: string;
   handwriting: string;
   signature: string;
-  // Scratch
   kicker: string;
   prize: string;
   footnote: string;
   whatsappPhone: string;
   whatsappMessage: string;
-  // Vinyl
   spotifyUrl: string;
   phrasesText: string;
-  // Envelope
   envelopeNote: string;
   salutation: string;
   body: string;
-  // Stories
   headerTag: string;
   introText: string;
   reasonsText: string;
@@ -140,6 +137,34 @@ function parsePhotosFromPayload(raw: unknown): StoryPhotoItem[] {
     .slice(0, 6);
 }
 
+function getDayReactions(day: EditableCalendarDayRow): DayReactionEntry[] {
+  if (Array.isArray(day.reactions) && day.reactions.length > 0) {
+    return day.reactions;
+  }
+  if (day.reaction_emoji || day.reaction_note) {
+    return [
+      {
+        emoji: day.reaction_emoji ?? '❤️',
+        note: day.reaction_note ?? '',
+        created_at: day.updated_at,
+      },
+    ];
+  }
+  return [];
+}
+
+function formatReactionTimeEs(iso: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString('es-EC', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 function buildDayDraftForm(
   day: EditableCalendarDayRow,
   meta: EditableCalendarMeta
@@ -167,7 +192,9 @@ function buildDayDraftForm(
     footnote: asStr(p.footnote, 'Válido todo el año · Sin excusas ✨'),
     whatsappPhone: asStr(p.whatsappPhone ?? p.whatsapp_phone),
     whatsappMessage: asStr(p.whatsappMessage ?? p.whatsapp_message),
-    spotifyUrl: asStr(p.spotifyUrl ?? p.spotify_url ?? p.musicUrl ?? p.youtubeUrl),
+    spotifyUrl: asStr(
+      p.spotifyUrl ?? p.spotify_url ?? p.musicUrl ?? p.youtubeUrl
+    ),
     phrasesText:
       phrasesArr.length > 0
         ? phrasesArr.join('\n')
@@ -260,6 +287,8 @@ function buildPayloadFromForm(form: DayDraftForm): Record<string, unknown> {
 
 export function EditorPage() {
   const { token = '' } = useParams<{ token: string }>();
+  const navigate = useNavigate();
+  const { user, profile, loading: authLoading, refreshProfile } = useAuth();
   const { message: toastMsg, visible: toastVisible, showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -268,6 +297,7 @@ export function EditorPage() {
 
   const [calendar, setCalendar] = useState<EditableCalendarMeta | null>(null);
   const [days, setDays] = useState<EditableCalendarDayRow[]>([]);
+  const [userCredits, setUserCredits] = useState<number>(0);
 
   const [activeTab, setActiveTab] = useState<EditorTab>('doors');
 
@@ -287,13 +317,22 @@ export function EditorPage() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const ideaIndexRef = useRef<Record<string, number>>({});
 
-  // Modal Activar / Pagar / Compartir + Tarjeta QR
+  // Modales de publicación, créditos y QR
   const [showPublishModal, setShowPublishModal] = useState(false);
-  const [selectedPackId, setSelectedPackId] = useState<PackOption['id']>('pack1');
-  const [qrImageError, setQrImageError] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [showBuyModal, setShowBuyModal] = useState(false);
   const [showQrCardModal, setShowQrCardModal] = useState(false);
 
+  useEffect(() => {
+    if (!authLoading && !user) {
+      navigate(`/login?next=${encodeURIComponent(`/editar/${token}`)}`, {
+        replace: true,
+      });
+    }
+  }, [authLoading, navigate, token, user]);
+
   const loadCalendar = useCallback(async () => {
+    if (!user) return;
     if (!isSupabaseConfigured) {
       setLoading(false);
       setErrorMsg(
@@ -321,6 +360,7 @@ export function EditorPage() {
 
       setCalendar(res.calendar);
       setDays(res.days);
+      setUserCredits(res.user_credits ?? profile?.credits ?? 0);
 
       setMetaRecipient(res.calendar.recipient_name);
       setMetaSender(res.calendar.sender_name);
@@ -333,33 +373,24 @@ export function EditorPage() {
         'data-theme',
         dbThemeToUiTheme(res.calendar.theme)
       );
-
-      upsertSavedDraft({
-        id: res.calendar.id,
-        slug: res.calendar.slug,
-        editToken: res.calendar.edit_token,
-        orderCode: res.calendar.order_code,
-        recipientName: res.calendar.recipient_name,
-        senderName: res.calendar.sender_name,
-        totalDays: res.calendar.total_days,
-        theme: res.calendar.theme,
-        status: res.calendar.status,
-        updatedAt: new Date().toISOString(),
-      });
     } catch (err) {
       setErrorMsg(
         err instanceof Error
-          ? err.message
+          ? err.message === 'FORBIDDEN'
+            ? 'No tienes permisos para editar este calendario. Inicia sesión con la cuenta que lo creó.'
+            : err.message
           : 'No pudimos cargar tu calendario para editar.'
       );
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [profile?.credits, token, user]);
 
   useEffect(() => {
-    void loadCalendar();
-  }, [loadCalendar]);
+    if (user) {
+      void loadCalendar();
+    }
+  }, [loadCalendar, user]);
 
   const filledDaysCount = useMemo(
     () =>
@@ -367,10 +398,28 @@ export function EditorPage() {
     [days]
   );
 
-  const reactionsCount = useMemo(
-    () => days.filter((d) => Boolean(d.reaction_emoji || d.reaction_note)).length,
-    [days]
-  );
+  const allReactionsList = useMemo(() => {
+    const items: Array<{
+      dayNumber: number;
+      unlockDate: string;
+      emoji: string;
+      note: string;
+      createdAt: string;
+    }> = [];
+    for (const day of days) {
+      const list = getDayReactions(day);
+      for (const entry of list) {
+        items.push({
+          dayNumber: day.day_number,
+          unlockDate: day.unlock_date,
+          emoji: entry.emoji || '❤️',
+          note: entry.note || '',
+          createdAt: entry.created_at || day.updated_at,
+        });
+      }
+    }
+    return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }, [days]);
 
   const handleOpenDayEditor = (day: EditableCalendarDayRow) => {
     if (!calendar) return;
@@ -460,7 +509,7 @@ export function EditorPage() {
       showToast(
         err instanceof Error
           ? `⚠️ Error subiendo foto: ${err.message}`
-          : '⚠️ No se pudo subir la foto. Verifica el bucket calendar-media.'
+          : '⚠️ No se pudo subir la foto.'
       );
     } finally {
       setUploadingImage(false);
@@ -576,10 +625,30 @@ export function EditorPage() {
       await loadCalendar();
     } catch (err) {
       showToast(
-        err instanceof Error ? `⚠️ ${err.message}` : '⚠️ No se pudieron guardar los ajustes'
+        err instanceof Error
+          ? `⚠️ ${err.message}`
+          : '⚠️ No se pudieron guardar los ajustes'
       );
     } finally {
       setSavingMeta(false);
+    }
+  };
+
+  const handlePublishWithCredit = async () => {
+    if (!calendar) return;
+    setPublishing(true);
+    try {
+      const res = await publishMyCalendar(calendar.id);
+      setUserCredits(res.credits);
+      await refreshProfile();
+      await loadCalendar();
+      showToast(`🎉 ¡Publicado! Te quedan ${res.credits} crédito(s).`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? `⚠️ ${err.message}` : '⚠️ No se pudo publicar'
+      );
+    } finally {
+      setPublishing(false);
     }
   };
 
@@ -592,7 +661,7 @@ export function EditorPage() {
     }
   };
 
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <>
         <SnowCanvas />
@@ -606,7 +675,10 @@ export function EditorPage() {
             }}
           >
             <div className="mb-3 text-[2.2rem]">✨</div>
-            <h1 className="text-[1.4rem] font-medium" style={{ fontFamily: 'var(--font-serif)' }}>
+            <h1
+              className="text-[1.4rem] font-medium"
+              style={{ fontFamily: 'var(--font-serif)' }}
+            >
               Abriendo tu editor privado...
             </h1>
           </div>
@@ -634,15 +706,14 @@ export function EditorPage() {
               style={{ fontFamily: 'var(--font-serif)' }}
             >
               {notFound
-                ? 'No encontramos este borrador'
-                : 'Ocurrió un error al cargar el editor'}
+                ? 'No encontramos este calendario'
+                : 'No pudimos abrir el editor'}
             </h1>
             <p className="mb-5 text-[0.88rem]" style={{ color: 'var(--text-secondary)' }}>
-              {errorMsg ??
-                'Verifica que el enlace privado de edición esté completo o crea un nuevo borrador gratis.'}
+              {errorMsg ?? 'Verifica el enlace o vuelve a tu lista de calendarios.'}
             </p>
-            <Link to="/crear" className="primary-cta inline-flex no-underline">
-              Crear nuevo calendario gratis →
+            <Link to="/mis-calendarios" className="primary-cta inline-flex no-underline">
+              Ir a Mis calendarios →
             </Link>
           </div>
         </div>
@@ -650,36 +721,20 @@ export function EditorPage() {
     );
   }
 
-  const editUrl = `${window.location.origin}/editar/${calendar.edit_token}`;
   const previewUrl = `/para/${calendar.slug}?preview=${calendar.edit_token}`;
   const publicUrl = `${window.location.origin}/para/${calendar.slug}`;
-  const progressPct = Math.round((filledDaysCount / calendar.total_days) * 100);
-  const selectedPack =
-    PACK_OPTIONS.find((p) => p.id === selectedPackId) ?? PACK_OPTIONS[0];
-
-  const saveSelfWhatsappUrl = buildWhatsAppUrl(
-    `🎄 Mi enlace privado para seguir editando el calendario de ${calendar.recipient_name} (Código ${calendar.order_code}):\n${editUrl}`,
-    ''
-  );
-
-  const paymentWhatsappUrl = buildWhatsAppUrl(
-    `¡Hola! Quiero activar mi calendario de 24 Puertas Vivas 🎄\n` +
-      `• Código de pedido: ${calendar.order_code}\n` +
-      `• Pack elegido: ${selectedPack.name} (${selectedPack.price} USD)\n` +
-      `• Para: ${calendar.recipient_name} (de ${calendar.sender_name})\n` +
-      `• Borrador: ${editUrl}\n\n` +
-      `Adjunto mi comprobante de pago (DeUna! / Transferencia) 👇`
-  );
+  const progressPct = Math.round((filledDaysCount / 24) * 100);
+  const credits = Math.max(userCredits, profile?.credits ?? 0);
 
   const shareGiftWhatsappUrl = buildWhatsAppUrl(
-    `🎄 ¡Te preparé un calendario de adviento interactivo solo para ti, ${calendar.recipient_name}! ✨\n` +
+    `🎄 ¡Te preparé una experiencia de 24 días en ${BRAND_NAME} solo para ti, ${calendar.recipient_name}! ✨\n` +
       `Cada día de diciembre se abrirá una nueva sorpresa aquí:\n${publicUrl}` +
       (calendar.pin_code ? `\n🔒 PIN secreto: ${calendar.pin_code}` : ''),
     ''
   );
 
   const availableTypesForDay: DbExperienceType[] =
-    editingDay && editingDay.day_number === calendar.total_days
+    editingDay && editingDay.day_number === 24
       ? ['stories', 'polaroid', 'scratch', 'vinyl', 'envelope']
       : ['polaroid', 'scratch', 'vinyl', 'envelope'];
 
@@ -689,7 +744,7 @@ export function EditorPage() {
       <ChristmasGarland />
 
       <div className="relative z-10 mx-auto max-w-[980px] px-3.5 pt-8 pb-20 sm:px-5">
-        {/* Barra superior fija / compacta mobile-first */}
+        {/* Barra superior compacta mobile-first */}
         <header
           className="sticky top-2 z-30 mb-6 rounded-2xl p-3.5 shadow-[0_14px_40px_rgba(0,0,0,0.45)] backdrop-blur-xl sm:p-4"
           style={{
@@ -700,17 +755,24 @@ export function EditorPage() {
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  to="/mis-calendarios"
+                  className="text-[0.76rem] font-semibold underline opacity-80 hover:opacity-100"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  ← Mis calendarios
+                </Link>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[0.68rem] font-extrabold uppercase tracking-wider ${
                     calendar.status === 'published'
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
-                      : 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
+                      ? 'border border-emerald-400/40 bg-emerald-500/20 text-emerald-300'
+                      : 'border border-amber-400/40 bg-amber-500/20 text-amber-200'
                   }`}
                 >
                   {calendar.status === 'published' ? '✓ Publicado' : 'Borrador'}
                 </span>
                 <span
-                  className="font-mono text-[0.76rem] font-bold"
+                  className="font-mono text-[0.74rem] font-bold"
                   style={{ color: 'var(--accent-strong)' }}
                 >
                   {calendar.order_code}
@@ -721,24 +783,34 @@ export function EditorPage() {
                 style={{ fontFamily: 'var(--font-serif)' }}
               >
                 Para {calendar.recipient_name}{' '}
-                <span className="text-[0.84rem] font-normal" style={{ color: 'var(--text-secondary)' }}>
-                  · {filledDaysCount} de {calendar.total_days} puertas listas
+                <span
+                  className="text-[0.84rem] font-normal"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  · {filledDaysCount} de 24 puertas listas
                 </span>
               </h1>
             </div>
 
             <button
               type="button"
-              onClick={() => setShowPublishModal(true)}
+              onClick={() => {
+                if (calendar.status === 'draft' && credits < 1) {
+                  setShowBuyModal(true);
+                } else {
+                  setShowPublishModal(true);
+                }
+              }}
               className="primary-cta !px-4 !py-2.5 !text-[0.84rem]"
             >
               {calendar.status === 'published'
                 ? '🎁 Compartir y QR'
-                : '🚀 Activar y compartir'}
+                : credits >= 1
+                  ? '🚀 Publicar con 1 crédito'
+                  : '💳 Obtener créditos'}
             </button>
           </div>
 
-          {/* Barra de progreso */}
           <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
             <div
               className="h-full rounded-full transition-all duration-500"
@@ -749,7 +821,6 @@ export function EditorPage() {
             />
           </div>
 
-          {/* Acciones rápidas secundarias */}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <a
               href={previewUrl}
@@ -759,14 +830,13 @@ export function EditorPage() {
             >
               👁️ Vista previa
             </a>
-            <a
-              href={saveSelfWhatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="soft-btn !px-3 !py-1.5 !text-[0.76rem] no-underline"
+            <button
+              type="button"
+              onClick={() => setActiveTab('reactions')}
+              className="soft-btn !px-3 !py-1.5 !text-[0.76rem]"
             >
-              📲 Guardarme este link por WhatsApp
-            </a>
+              💌 Reacciones ({allReactionsList.length})
+            </button>
             {calendar.status === 'published' && (
               <button
                 type="button"
@@ -776,19 +846,19 @@ export function EditorPage() {
                 🎄 Tarjeta QR
               </button>
             )}
-            <Link
-              to="/crear"
-              className="ml-auto text-[0.75rem] underline opacity-75 hover:opacity-100"
+            <span
+              className="ml-auto text-[0.75rem]"
               style={{ color: 'var(--text-secondary)' }}
             >
-              + Nuevo calendario
-            </Link>
+              Créditos:{' '}
+              <strong style={{ color: 'var(--accent-strong)' }}>{credits}</strong>
+            </span>
           </div>
         </header>
 
-        {/* Pestañas Puertas / Ajustes */}
+        {/* Pestañas Puertas / Reacciones / Ajustes */}
         <div
-          className="mb-5 grid grid-cols-2 gap-2 rounded-2xl p-1.5"
+          className="mb-5 grid grid-cols-3 gap-1.5 rounded-2xl p-1.5"
           style={{
             background: 'var(--surface-glass)',
             border: '1px solid var(--border-subtle)',
@@ -797,60 +867,51 @@ export function EditorPage() {
           <button
             type="button"
             onClick={() => setActiveTab('doors')}
-            className="rounded-xl py-2.5 text-[0.88rem] font-bold transition-all"
+            className="rounded-xl py-2.5 text-[0.82rem] font-bold transition-all sm:text-[0.88rem]"
             style={
               activeTab === 'doors'
-                ? {
-                    background: 'var(--accent)',
-                    color: 'var(--accent-contrast)',
-                  }
+                ? { background: 'var(--accent)', color: 'var(--accent-contrast)' }
                 : { color: 'var(--text-secondary)' }
             }
           >
-            🚪 Puertas ({filledDaysCount}/{calendar.total_days})
+            🚪 Puertas ({filledDaysCount}/24)
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('reactions')}
+            className="rounded-xl py-2.5 text-[0.82rem] font-bold transition-all sm:text-[0.88rem]"
+            style={
+              activeTab === 'reactions'
+                ? { background: 'var(--accent)', color: 'var(--accent-contrast)' }
+                : { color: 'var(--text-secondary)' }
+            }
+          >
+            💌 Reacciones ({allReactionsList.length})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('settings')}
-            className="rounded-xl py-2.5 text-[0.88rem] font-bold transition-all"
+            className="rounded-xl py-2.5 text-[0.82rem] font-bold transition-all sm:text-[0.88rem]"
             style={
               activeTab === 'settings'
-                ? {
-                    background: 'var(--accent)',
-                    color: 'var(--accent-contrast)',
-                  }
+                ? { background: 'var(--accent)', color: 'var(--accent-contrast)' }
                 : { color: 'var(--text-secondary)' }
             }
           >
-            ⚙️ Ajustes y PIN
+            ⚙️ Ajustes
           </button>
         </div>
 
         {/* PESTAÑA PUERTAS */}
         {activeTab === 'doors' && (
           <section>
-            {reactionsCount > 0 && (
-              <div
-                className="mb-4 flex items-center justify-between rounded-2xl px-4 py-3 text-[0.84rem]"
-                style={{
-                  background: 'rgba(232,194,122,0.14)',
-                  border: '1px solid var(--border-strong)',
-                }}
-              >
-                <span>
-                  💌 <strong>{calendar.recipient_name}</strong> ya dejó{' '}
-                  <strong>{reactionsCount}</strong> reacción
-                  {reactionsCount > 1 ? 'es' : ''} en las puertas abiertas.
-                </span>
-              </div>
-            )}
-
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
               {days.map((day) => {
                 const filled = isDayPayloadFilled(day.experience_type, day.payload);
                 const expInfo = EXPERIENCE_META[day.experience_type];
-                const isFinal = day.day_number === calendar.total_days;
-                const hasReaction = Boolean(day.reaction_emoji || day.reaction_note);
+                const isFinal = day.day_number === 24;
+                const dayReactions = getDayReactions(day);
+                const lastReaction = dayReactions[dayReactions.length - 1];
 
                 return (
                   <button
@@ -872,7 +933,9 @@ export function EditorPage() {
                         className="text-[1.45rem] font-bold leading-none"
                         style={{
                           fontFamily: 'var(--font-serif)',
-                          color: isFinal ? 'var(--accent-strong)' : 'var(--text-primary)',
+                          color: isFinal
+                            ? 'var(--accent-strong)'
+                            : 'var(--text-primary)',
                         }}
                       >
                         {day.day_number}
@@ -910,7 +973,7 @@ export function EditorPage() {
                       {formatUnlockDateLongEs(day.unlock_date)}
                     </div>
 
-                    {hasReaction && (
+                    {lastReaction && (
                       <div
                         className="mt-2.5 rounded-xl px-2.5 py-1.5 text-[0.72rem]"
                         style={{
@@ -919,13 +982,14 @@ export function EditorPage() {
                         }}
                       >
                         <span className="mr-1 text-[0.9rem]">
-                          {day.reaction_emoji ?? '❤️'}
+                          {lastReaction.emoji}
                         </span>
                         <span
                           className="line-clamp-2"
                           style={{ color: 'var(--text-secondary)' }}
                         >
-                          {day.reaction_note || 'Reaccionó a esta puerta'}
+                          {lastReaction.note ||
+                            `${dayReactions.length} reacción${dayReactions.length > 1 ? 'es' : ''}`}
                         </span>
                       </div>
                     )}
@@ -936,10 +1000,95 @@ export function EditorPage() {
           </section>
         )}
 
+        {/* PESTAÑA REACCIONES RECIBIDAS (SOLO CREADOR) */}
+        {activeTab === 'reactions' && (
+          <section
+            className="rounded-[24px] p-5 backdrop-blur-md sm:p-7"
+            style={{
+              background: 'var(--surface-glass)',
+              border: '1px solid var(--border-subtle)',
+            }}
+          >
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2
+                  className="text-[1.35rem] font-medium"
+                  style={{ fontFamily: 'var(--font-serif)' }}
+                >
+                  💌 Reacciones recibidas de {calendar.recipient_name}
+                </h2>
+                <p
+                  className="text-[0.84rem]"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  Historial privado visible únicamente para ti como creador.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadCalendar()}
+                className="soft-btn !px-3.5 !py-1.5 !text-[0.78rem]"
+              >
+                🔄 Actualizar
+              </button>
+            </div>
+
+            {allReactionsList.length === 0 ? (
+              <div
+                className="rounded-2xl p-8 text-center text-[0.88rem]"
+                style={{
+                  background: 'rgba(0,0,0,0.22)',
+                  border: '1px dashed var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                Aún no hay reacciones registradas. Cuando {calendar.recipient_name} abra
+                sus puertas y reaccione, cada emoji y nota aparecerá aquí al instante.
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {allReactionsList.map((item, idx) => (
+                  <div
+                    key={`${item.dayNumber}-${item.createdAt}-${idx}`}
+                    className="flex items-start gap-3.5 rounded-2xl p-4"
+                    style={{
+                      background: 'rgba(0,0,0,0.26)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/8 text-[1.5rem]">
+                      {item.emoji}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className="text-[0.82rem] font-bold"
+                          style={{ color: 'var(--accent-strong)' }}
+                        >
+                          Día {item.dayNumber} · {formatUnlockDateLongEs(item.unlockDate)}
+                        </span>
+                        <span
+                          className="text-[0.72rem]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {formatReactionTimeEs(item.createdAt)}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[0.9rem] leading-relaxed">
+                        {item.note || 'Envió esta reacción a tu sorpresa.'}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
         {/* PESTAÑA AJUSTES */}
         {activeTab === 'settings' && (
           <section
-            className="rounded-[24px] p-5 sm:p-7 backdrop-blur-md"
+            className="rounded-[24px] p-5 backdrop-blur-md sm:p-7"
             style={{
               background: 'var(--surface-glass)',
               border: '1px solid var(--border-subtle)',
@@ -952,14 +1101,17 @@ export function EditorPage() {
               Ajustes del calendario
             </h2>
             <p className="mb-5 text-[0.84rem]" style={{ color: 'var(--text-secondary)' }}>
-              Cambia nombres, estilo visual, fecha de inicio o protege el regalo con un PIN
+              Cambia nombres, tema visual, fecha de inicio o protege el regalo con un PIN
               de 4 dígitos.
             </p>
 
             <form onSubmit={handleSaveSettings} className="flex flex-col gap-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                  <label
+                    className="mb-1.5 block text-[0.82rem] font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
                     Para (destinatario)
                   </label>
                   <input
@@ -977,7 +1129,10 @@ export function EditorPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                  <label
+                    className="mb-1.5 block text-[0.82rem] font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
                     De parte de (tu nombre)
                   </label>
                   <input
@@ -998,7 +1153,10 @@ export function EditorPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                  <label
+                    className="mb-1.5 block text-[0.82rem] font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
                     Fecha de inicio (Día 1 · UTC-5)
                   </label>
                   <input
@@ -1015,7 +1173,10 @@ export function EditorPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                  <label
+                    className="mb-1.5 block text-[0.82rem] font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
                     PIN secreto opcional (4 dígitos)
                   </label>
                   <input
@@ -1024,7 +1185,9 @@ export function EditorPage() {
                     maxLength={4}
                     placeholder="Ej. 2412 (vacío = libre)"
                     value={metaPin}
-                    onChange={(e) => setMetaPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    onChange={(e) =>
+                      setMetaPin(e.target.value.replace(/\D/g, '').slice(0, 4))
+                    }
                     className="w-full rounded-xl px-4 py-3 font-mono text-[0.94rem] tracking-[0.25em] outline-none"
                     style={{
                       background: 'rgba(0,0,0,0.3)',
@@ -1037,7 +1200,10 @@ export function EditorPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-2 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                  <label
+                    className="mb-2 block text-[0.82rem] font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
                     Tema visual
                   </label>
                   <div className="flex flex-col gap-2">
@@ -1051,7 +1217,9 @@ export function EditorPage() {
                           onClick={() => setMetaTheme(dbTheme)}
                           className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-left"
                           style={{
-                            background: active ? 'rgba(232,194,122,0.16)' : 'rgba(0,0,0,0.24)',
+                            background: active
+                              ? 'rgba(232,194,122,0.16)'
+                              : 'rgba(0,0,0,0.24)',
                             border: active
                               ? '2px solid var(--accent)'
                               : '1px solid var(--border-subtle)',
@@ -1065,7 +1233,10 @@ export function EditorPage() {
                             {opt.label}
                           </span>
                           {active && (
-                            <span className="text-[0.74rem] font-bold" style={{ color: 'var(--accent-strong)' }}>
+                            <span
+                              className="text-[0.74rem] font-bold"
+                              style={{ color: 'var(--accent-strong)' }}
+                            >
                               ✓
                             </span>
                           )}
@@ -1076,8 +1247,11 @@ export function EditorPage() {
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                    Puerta final (Día {calendar.total_days})
+                  <label
+                    className="mb-2 block text-[0.82rem] font-semibold"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Puerta final (Día 24)
                   </label>
                   <div className="flex flex-col gap-2">
                     {DOOR24_OPTIONS.map((opt) => {
@@ -1089,7 +1263,9 @@ export function EditorPage() {
                           onClick={() => setMetaDoor24(opt.id)}
                           className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-left"
                           style={{
-                            background: active ? 'rgba(232,194,122,0.16)' : 'rgba(0,0,0,0.24)',
+                            background: active
+                              ? 'rgba(232,194,122,0.16)'
+                              : 'rgba(0,0,0,0.24)',
                             border: active
                               ? '2px solid var(--accent)'
                               : '1px solid var(--border-subtle)',
@@ -1099,7 +1275,10 @@ export function EditorPage() {
                             {opt.emoji} {opt.label}
                           </span>
                           {active && (
-                            <span className="text-[0.74rem] font-bold" style={{ color: 'var(--accent-strong)' }}>
+                            <span
+                              className="text-[0.74rem] font-bold"
+                              style={{ color: 'var(--accent-strong)' }}
+                            >
                               ✓
                             </span>
                           )}
@@ -1142,7 +1321,8 @@ export function EditorPage() {
                   className="text-[0.74rem] font-bold uppercase tracking-wider"
                   style={{ color: 'var(--accent-strong)' }}
                 >
-                  Día {editingDay.day_number} · {formatUnlockDateLongEs(editingDay.unlock_date)}
+                  Día {editingDay.day_number} ·{' '}
+                  {formatUnlockDateLongEs(editingDay.unlock_date)}
                 </div>
                 <h2
                   className="text-[1.35rem] font-medium"
@@ -1161,8 +1341,7 @@ export function EditorPage() {
               </button>
             </div>
 
-            {/* Reacción recibida del destinatario */}
-            {(editingDay.reaction_emoji || editingDay.reaction_note) && (
+            {getDayReactions(editingDay).length > 0 && (
               <div
                 className="mb-4 rounded-2xl p-3.5 text-[0.84rem]"
                 style={{
@@ -1170,32 +1349,40 @@ export function EditorPage() {
                   border: '1px solid var(--border-strong)',
                 }}
               >
-                <div className="mb-1 text-[0.72rem] font-extrabold uppercase tracking-wider" style={{ color: 'var(--accent-strong)' }}>
-                  💌 Reacción recibida de {calendar.recipient_name}
+                <div
+                  className="mb-1.5 text-[0.72rem] font-extrabold uppercase tracking-wider"
+                  style={{ color: 'var(--accent-strong)' }}
+                >
+                  💌 Reacciones recibidas ({getDayReactions(editingDay).length})
                 </div>
-                <div className="flex items-start gap-2">
-                  <span className="text-[1.4rem]">{editingDay.reaction_emoji ?? '❤️'}</span>
-                  <p className="m-0 pt-0.5">
-                    {editingDay.reaction_note || 'Reaccionó con este emoji a tu sorpresa.'}
-                  </p>
+                <div className="flex flex-col gap-1.5">
+                  {getDayReactions(editingDay).map((r, i) => (
+                    <div key={i} className="flex items-start gap-2">
+                      <span className="text-[1.2rem]">{r.emoji}</span>
+                      <span className="pt-0.5">
+                        {r.note || 'Reaccionó con este emoji'}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
 
-            {/* Aviso de bloqueo si ya se abrió en un calendario publicado */}
             {editingDay.is_locked_for_edit && (
               <div className="mb-4 rounded-2xl border border-amber-400/50 bg-amber-950/40 px-4 py-3 text-[0.84rem] text-amber-100">
-                🔒 <strong>Puerta protegida:</strong> esta fecha ya llegó en hora de Ecuador y el
-                calendario está publicado, por lo que ya no puede modificarse para no alterar el
+                🔒 <strong>Puerta protegida:</strong> esta fecha ya llegó en hora de Ecuador y
+                el calendario está publicado, por lo que no puede modificarse para cuidar el
                 recuerdo de {calendar.recipient_name}.
               </div>
             )}
 
             <form onSubmit={handleSaveDay} className="flex flex-col gap-4">
-              {/* Selector de experiencia + botón Idea rápida */}
               <div>
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <label className="text-[0.8rem] font-bold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
+                  <label
+                    className="text-[0.8rem] font-bold uppercase tracking-wider"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
                     Tipo de experiencia
                   </label>
                   {!editingDay.is_locked_for_edit && (
@@ -1225,7 +1412,9 @@ export function EditorPage() {
                         }
                         className="rounded-xl p-2.5 text-left transition-all disabled:opacity-60"
                         style={{
-                          background: active ? 'rgba(232,194,122,0.18)' : 'rgba(0,0,0,0.24)',
+                          background: active
+                            ? 'rgba(232,194,122,0.18)'
+                            : 'rgba(0,0,0,0.24)',
                           border: active
                             ? '2px solid var(--accent)'
                             : '1px solid var(--border-subtle)',
@@ -1234,7 +1423,10 @@ export function EditorPage() {
                         <div className="text-[0.86rem] font-bold">
                           {info.emoji} {info.label}
                         </div>
-                        <div className="text-[0.7rem]" style={{ color: 'var(--text-muted)' }}>
+                        <div
+                          className="text-[0.7rem]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
                           {info.shortDesc}
                         </div>
                       </button>
@@ -1243,11 +1435,13 @@ export function EditorPage() {
                 </div>
               </div>
 
-              {/* CAMPOS SEGÚN EXPERIENCIA */}
               {dayForm.experienceType === 'polaroid' && (
                 <>
                   <div>
-                    <label className="mb-1.5 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1.5 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Foto Polaroid (compresión automática a WebP)
                     </label>
                     <div
@@ -1279,7 +1473,10 @@ export function EditorPage() {
                           )}
                         </div>
                       ) : (
-                        <p className="m-0 text-center text-[0.8rem]" style={{ color: 'var(--text-muted)' }}>
+                        <p
+                          className="m-0 text-center text-[0.8rem]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
                           Si no subes foto, se mostrará nuestra ilustración nocturna navideña.
                         </p>
                       )}
@@ -1304,7 +1501,10 @@ export function EditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Título de la puerta
                     </label>
                     <input
@@ -1313,7 +1513,9 @@ export function EditorPage() {
                       placeholder="Ej. Un recuerdo que cobra luz"
                       value={dayForm.title}
                       onChange={(e) =>
-                        setDayForm((prev) => (prev ? { ...prev, title: e.target.value } : prev))
+                        setDayForm((prev) =>
+                          prev ? { ...prev, title: e.target.value } : prev
+                        )
                       }
                       className="w-full rounded-xl px-3.5 py-2.5 text-[0.9rem] outline-none disabled:opacity-60"
                       style={{
@@ -1324,7 +1526,10 @@ export function EditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Texto corto al pie de la Polaroid
                     </label>
                     <input
@@ -1346,7 +1551,10 @@ export function EditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Dedicatoria manuscrita (reverso 3D)
                     </label>
                     <textarea
@@ -1372,7 +1580,10 @@ export function EditorPage() {
               {dayForm.experienceType === 'scratch' && (
                 <>
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Título del Raspa y Gana
                     </label>
                     <input
@@ -1381,7 +1592,9 @@ export function EditorPage() {
                       placeholder="Ej. ¡Raspa y descubre tu vale!"
                       value={dayForm.title}
                       onChange={(e) =>
-                        setDayForm((prev) => (prev ? { ...prev, title: e.target.value } : prev))
+                        setDayForm((prev) =>
+                          prev ? { ...prev, title: e.target.value } : prev
+                        )
                       }
                       className="w-full rounded-xl px-3.5 py-2.5 text-[0.9rem] outline-none disabled:opacity-60"
                       style={{
@@ -1392,7 +1605,10 @@ export function EditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Premio o texto del cupón *
                     </label>
                     <textarea
@@ -1401,7 +1617,9 @@ export function EditorPage() {
                       placeholder="Ej. Una cena sorpresa donde tú elijas + postre sin mirar la cuenta"
                       value={dayForm.prize}
                       onChange={(e) =>
-                        setDayForm((prev) => (prev ? { ...prev, prize: e.target.value } : prev))
+                        setDayForm((prev) =>
+                          prev ? { ...prev, prize: e.target.value } : prev
+                        )
                       }
                       className="w-full rounded-xl px-3.5 py-2.5 text-[0.9rem] outline-none disabled:opacity-60"
                       style={{
@@ -1413,7 +1631,10 @@ export function EditorPage() {
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                      <label
+                        className="mb-1 block text-[0.82rem] font-semibold"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
                         Nota pequeña / validez
                       </label>
                       <input
@@ -1434,7 +1655,10 @@ export function EditorPage() {
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                      <label
+                        className="mb-1 block text-[0.82rem] font-semibold"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
                         Tu WhatsApp para reclamarlo (opcional)
                       </label>
                       <input
@@ -1461,7 +1685,10 @@ export function EditorPage() {
               {dayForm.experienceType === 'vinyl' && (
                 <>
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Título del vinilo
                     </label>
                     <input
@@ -1470,7 +1697,9 @@ export function EditorPage() {
                       placeholder="Ej. Lado A · Nuestra Canción"
                       value={dayForm.title}
                       onChange={(e) =>
-                        setDayForm((prev) => (prev ? { ...prev, title: e.target.value } : prev))
+                        setDayForm((prev) =>
+                          prev ? { ...prev, title: e.target.value } : prev
+                        )
                       }
                       className="w-full rounded-xl px-3.5 py-2.5 text-[0.9rem] outline-none disabled:opacity-60"
                       style={{
@@ -1481,7 +1710,10 @@ export function EditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Enlace de Spotify o YouTube
                     </label>
                     <input
@@ -1503,7 +1735,10 @@ export function EditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Frases dedicadas (una por línea)
                     </label>
                     <textarea
@@ -1530,7 +1765,10 @@ export function EditorPage() {
                 <>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                      <label
+                        className="mb-1 block text-[0.82rem] font-semibold"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
                         Título de la carta
                       </label>
                       <input
@@ -1539,7 +1777,9 @@ export function EditorPage() {
                         placeholder="Ej. Una carta guardada para hoy"
                         value={dayForm.title}
                         onChange={(e) =>
-                          setDayForm((prev) => (prev ? { ...prev, title: e.target.value } : prev))
+                          setDayForm((prev) =>
+                            prev ? { ...prev, title: e.target.value } : prev
+                          )
                         }
                         className="w-full rounded-xl px-3.5 py-2.5 text-[0.9rem] outline-none disabled:opacity-60"
                         style={{
@@ -1549,7 +1789,10 @@ export function EditorPage() {
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                      <label
+                        className="mb-1 block text-[0.82rem] font-semibold"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
                         Etiqueta en el sobre
                       </label>
                       <input
@@ -1572,7 +1815,10 @@ export function EditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Saludo
                     </label>
                     <input
@@ -1594,7 +1840,10 @@ export function EditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Mensaje de la carta
                     </label>
                     <textarea
@@ -1603,7 +1852,9 @@ export function EditorPage() {
                       placeholder="Escribe tu mensaje aquí..."
                       value={dayForm.body}
                       onChange={(e) =>
-                        setDayForm((prev) => (prev ? { ...prev, body: e.target.value } : prev))
+                        setDayForm((prev) =>
+                          prev ? { ...prev, body: e.target.value } : prev
+                        )
                       }
                       className="w-full rounded-xl px-3.5 py-2.5 text-[0.9rem] outline-none disabled:opacity-60"
                       style={{
@@ -1614,7 +1865,10 @@ export function EditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Firma
                     </label>
                     <input
@@ -1638,10 +1892,12 @@ export function EditorPage() {
 
               {dayForm.experienceType === 'stories' && (
                 <>
-                  {/* Galería hasta 6 fotos */}
                   <div>
                     <div className="mb-1.5 flex items-center justify-between">
-                      <label className="text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                      <label
+                        className="text-[0.82rem] font-semibold"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
                         Fotos del año ({dayForm.photos.length}/6 · WebP automático)
                       </label>
                       {!editingDay.is_locked_for_edit && dayForm.photos.length < 6 && (
@@ -1728,7 +1984,10 @@ export function EditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Mensaje de bienvenida (Slide 1)
                     </label>
                     <textarea
@@ -1750,7 +2009,10 @@ export function EditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       3 razones por las que le quieres (una por línea)
                     </label>
                     <textarea
@@ -1772,7 +2034,10 @@ export function EditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[0.82rem] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    <label
+                      className="mb-1 block text-[0.82rem] font-semibold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
                       Mensaje final de Navidad (Último Slide)
                     </label>
                     <textarea
@@ -1818,14 +2083,14 @@ export function EditorPage() {
         </div>
       )}
 
-      {/* MODAL ACTIVAR / PAGAR (ECUADOR) O COMPARTIR */}
+      {/* MODAL PUBLICAR CON CRÉDITO O COMPARTIR */}
       {showPublishModal && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-md sm:items-center sm:p-4"
-          onClick={() => setShowPublishModal(false)}
+          onClick={() => !publishing && setShowPublishModal(false)}
         >
           <div
-            className="max-h-[92vh] w-full max-w-[520px] overflow-y-auto rounded-t-[28px] p-5 shadow-2xl sm:rounded-[28px] sm:p-6"
+            className="max-h-[92vh] w-full max-w-[480px] overflow-y-auto rounded-t-[28px] p-5 shadow-2xl sm:rounded-[28px] sm:p-6"
             style={{
               background: 'var(--surface-card)',
               border: '1px solid var(--border-strong)',
@@ -1839,7 +2104,7 @@ export function EditorPage() {
               >
                 {calendar.status === 'published'
                   ? '🎉 ¡Tu calendario está publicado!'
-                  : '🚀 Activar tu calendario'}
+                  : '🚀 Publicar con 1 crédito'}
               </h2>
               <button
                 type="button"
@@ -1855,7 +2120,7 @@ export function EditorPage() {
               <div className="flex flex-col gap-4">
                 <p className="text-[0.88rem]" style={{ color: 'var(--text-secondary)' }}>
                   Ya puedes enviar este enlace a <strong>{calendar.recipient_name}</strong> o
-                  descargar la tarjeta imprimible con código QR.
+                  descargar su tarjeta imprimible con código QR.
                 </p>
 
                 <div
@@ -1865,7 +2130,10 @@ export function EditorPage() {
                     border: '1px solid var(--border-subtle)',
                   }}
                 >
-                  <div className="mb-1 text-[0.72rem] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-strong)' }}>
+                  <div
+                    className="mb-1 text-[0.72rem] font-bold uppercase tracking-wider"
+                    style={{ color: 'var(--accent-strong)' }}
+                  >
                     Enlace público del regalo
                   </div>
                   <div className="break-all font-mono text-[0.82rem]">{publicUrl}</div>
@@ -1902,135 +2170,49 @@ export function EditorPage() {
               </div>
             ) : (
               <div className="flex flex-col gap-4">
-                {/* Código de pedido destacado */}
-                <div
-                  className="flex items-center justify-between rounded-2xl px-4 py-3"
-                  style={{
-                    background: 'rgba(232,194,122,0.16)',
-                    border: '1px solid var(--border-strong)',
-                  }}
+                <p
+                  className="text-[0.88rem] leading-relaxed"
+                  style={{ color: 'var(--text-secondary)' }}
                 >
-                  <div>
-                    <div className="text-[0.7rem] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-strong)' }}>
-                      Tu código de pedido
-                    </div>
-                    <div className="font-mono text-[1.45rem] font-extrabold tracking-wider">
-                      {calendar.order_code}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void handleCopyText(calendar.order_code, '📋 Código copiado')
-                    }
-                    className="soft-btn !px-3 !py-1.5 !text-[0.76rem]"
-                  >
-                    Copiar
-                  </button>
-                </div>
-
-                {/* Selector de Pack */}
-                <div>
-                  <div className="mb-2 text-[0.78rem] font-bold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
-                    1. Elige tu Pack (Pago único USD)
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {PACK_OPTIONS.map((pack) => {
-                      const active = selectedPackId === pack.id;
-                      return (
-                        <button
-                          key={pack.id}
-                          type="button"
-                          onClick={() => setSelectedPackId(pack.id)}
-                          className="rounded-xl p-2.5 text-center transition-all"
-                          style={{
-                            background: active ? 'rgba(232,194,122,0.18)' : 'rgba(0,0,0,0.26)',
-                            border: active
-                              ? '2px solid var(--accent)'
-                              : '1px solid var(--border-subtle)',
-                          }}
-                        >
-                          <div className="text-[0.72rem] font-bold">{pack.quantity} cal.</div>
-                          <div
-                            className="text-[1.1rem] font-extrabold"
-                            style={{ color: 'var(--accent-strong)' }}
-                          >
-                            {pack.price}
-                          </div>
-                          {pack.highlight && (
-                            <div className="text-[0.62rem] text-emerald-300">Mejor precio</div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Datos de pago Ecuador + QR DeUna! opcional */}
-                <div
-                  className="rounded-2xl p-4"
-                  style={{
-                    background: 'rgba(0,0,0,0.28)',
-                    border: '1px solid var(--border-subtle)',
-                  }}
-                >
-                  <div className="mb-2 text-[0.78rem] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-strong)' }}>
-                    2. Paga con DeUna! o Transferencia (Ecuador)
-                  </div>
-
-                  {!qrImageError ? (
-                    <div className="mb-3 flex justify-center">
-                      <img
-                        src="/qr-deuna.png"
-                        alt="QR DeUna!"
-                        onError={() => setQrImageError(true)}
-                        className="h-44 w-44 rounded-2xl bg-white p-2 object-contain shadow-md"
-                      />
-                    </div>
-                  ) : (
-                    <div
-                      className="mb-3 rounded-xl px-3.5 py-2.5 text-center text-[0.78rem]"
-                      style={{
-                        background: 'rgba(232,194,122,0.1)',
-                        border: '1px dashed var(--border-subtle)',
-                        color: 'var(--text-secondary)',
-                      }}
-                    >
-                      💳 Pago rápido disponible por <strong>DeUna!</strong> o transferencia bancaria
-                    </div>
-                  )}
-
-                  <p className="mb-2 text-[0.84rem] leading-relaxed">{PAYMENT_DETAILS}</p>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void handleCopyText(PAYMENT_DETAILS, '📋 Datos de pago copiados')
-                    }
-                    className="soft-btn !px-3 !py-1 !text-[0.74rem]"
-                  >
-                    📋 Copiar datos bancarios
-                  </button>
-                </div>
-
-                {/* Botón WhatsApp prellenado */}
-                <a
-                  href={paymentWhatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="primary-cta w-full justify-center !py-3.5 !text-[0.94rem] no-underline"
-                >
-                  💬 Enviar comprobante por WhatsApp
-                </a>
-
-                <p className="text-center text-[0.75rem]" style={{ color: 'var(--text-muted)' }}>
-                  Activamos tu enlace en pocos minutos y podrás seguir editando puertas futuras
-                  desde este mismo editor.
+                  Tienes <strong style={{ color: 'var(--accent-strong)' }}>{credits}</strong>{' '}
+                  crédito{credits === 1 ? '' : 's'} disponible{credits === 1 ? '' : 's'}. Al
+                  publicar se descontará <strong>1 crédito</strong> y se habilitará al
+                  instante el enlace público y la Tarjeta QR de{' '}
+                  <strong>Para {calendar.recipient_name}</strong>.
                 </p>
+
+                <button
+                  type="button"
+                  disabled={publishing}
+                  onClick={() => void handlePublishWithCredit()}
+                  className="primary-cta w-full justify-center !py-3.5 !text-[0.95rem] disabled:opacity-60"
+                >
+                  {publishing ? 'Publicando...' : '✓ Confirmar y publicar con 1 crédito'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPublishModal(false);
+                    setShowBuyModal(true);
+                  }}
+                  className="soft-btn w-full justify-center !py-2.5 !text-[0.82rem]"
+                >
+                  💳 Comprar más créditos (Packs)
+                </button>
               </div>
             )}
           </div>
         </div>
       )}
+
+      <BuyCreditsModal
+        open={showBuyModal}
+        onClose={() => setShowBuyModal(false)}
+        userEmail={profile?.email || user?.email || ''}
+        userName={profile?.full_name}
+        onToast={showToast}
+      />
 
       <QrGiftCardModal
         open={showQrCardModal}
@@ -2039,7 +2221,6 @@ export function EditorPage() {
         senderName={calendar.sender_name}
         slug={calendar.slug}
         theme={calendar.theme}
-        totalDays={calendar.total_days}
         hasPin={Boolean(calendar.pin_code)}
         onToast={showToast}
       />

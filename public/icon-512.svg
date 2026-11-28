@@ -11,6 +11,6 @@
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
   <rect x="56" y="56" width="400" height="400" rx="80" fill="none" stroke="url(#gold)" stroke-width="14"/>
-  <text x="256" y="292" text-anchor="middle" font-family="Georgia, serif" font-size="184" font-weight="700" fill="url(#gold)">24</text>
-  <text x="256" y="384" text-anchor="middle" font-family="sans-serif" font-size="42" font-weight="700" letter-spacing="8" fill="#fbf6ec">PUERTAS</text>
+  <text x="256" y="286" text-anchor="middle" font-family="Georgia, serif" font-size="184" font-weight="700" fill="url(#gold)">24</text>
+  <text x="256" y="380" text-anchor="middle" font-family="sans-serif" font-size="38" font-weight="700" letter-spacing="5" fill="#fbf6ec">AVÍSPATE24</text>
 </svg>

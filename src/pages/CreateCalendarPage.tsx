@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChristmasGarland } from '../components/atmosphere/ChristmasGarland';
 import { SnowCanvas } from '../components/atmosphere/SnowCanvas';
+import { useAuth } from '../contexts/AuthContext';
 import { THEME_OPTIONS } from '../data/demoCalendar';
 import {
   buildTemplateDays,
@@ -17,17 +18,11 @@ import {
   updateCalendarMeta,
 } from '../services/calendarService';
 import type {
-  CalendarDuration,
   DbCalendarTheme,
   DbDoor24Style,
   DbPlanType,
 } from '../types/calendar';
-import {
-  loadSavedDrafts,
-  removeSavedDraft,
-  upsertSavedDraft,
-  type LocalDraftSummary,
-} from '../utils/draftsStorage';
+import { BRAND_NAME } from '../utils/envConfig';
 
 type CreationMode = 'template' | 'custom';
 
@@ -42,24 +37,15 @@ const DOOR24_STYLES: readonly {
   { id: 'doble', label: 'Doble Hoja', emoji: '🚪', desc: 'Apertura especial central' },
 ];
 
-function defaultStartDateFor(duration: CalendarDuration): string {
-  return duration === 12 ? '2026-12-13' : '2026-12-01';
-}
-
 export function CreateCalendarPage() {
   const navigate = useNavigate();
-
-  const [savedDrafts, setSavedDrafts] = useState<LocalDraftSummary[]>(() =>
-    loadSavedDrafts()
-  );
+  const { user, profile, loading: authLoading, refreshProfile } = useAuth();
 
   const [mode, setMode] = useState<CreationMode>('template');
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateId>('pareja');
   const [recipientName, setRecipientName] = useState('');
   const [senderName, setSenderName] = useState('');
-  const [duration, setDuration] = useState<CalendarDuration>(24);
   const [startDate, setStartDate] = useState<string>('2026-12-01');
-  const [dateTouched, setDateTouched] = useState(false);
   const [theme, setTheme] = useState<DbCalendarTheme>('gala');
   const [door24Style, setDoor24Style] = useState<DbDoor24Style>('lazo');
 
@@ -71,12 +57,17 @@ export function CreateCalendarPage() {
     document.documentElement.setAttribute('data-theme', dbThemeToUiTheme(theme));
   }, [theme]);
 
-  const handleSelectDuration = (nextDuration: CalendarDuration) => {
-    setDuration(nextDuration);
-    if (!dateTouched) {
-      setStartDate(defaultStartDateFor(nextDuration));
+  useEffect(() => {
+    if (!authLoading && !user) {
+      navigate('/registro?next=/crear', { replace: true });
     }
-  };
+  }, [authLoading, navigate, user]);
+
+  useEffect(() => {
+    if (profile?.full_name && !senderName) {
+      setSenderName(profile.full_name);
+    }
+  }, [profile?.full_name, senderName]);
 
   const handleSelectTemplate = (tplId: TemplateId) => {
     setSelectedTemplate(tplId);
@@ -86,9 +77,7 @@ export function CreateCalendarPage() {
     }
   };
 
-  const handleRemoveLocalDraft = (editToken: string) => {
-    setSavedDrafts(removeSavedDraft(editToken));
-  };
+  const atLimit = (profile?.calendars_count ?? 0) >= 5;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -97,6 +86,13 @@ export function CreateCalendarPage() {
     if (!isSupabaseConfigured) {
       setErrorMsg(
         'Supabase no está configurado en este entorno. Agrega VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en .env.'
+      );
+      return;
+    }
+
+    if (atLimit) {
+      setErrorMsg(
+        'Límite alcanzado: puedes tener máximo 5 calendarios en tu cuenta. Elimina un borrador desde Mis calendarios para liberar cupo.'
       );
       return;
     }
@@ -110,28 +106,19 @@ export function CreateCalendarPage() {
     }
 
     setSubmitting(true);
-    setProgressText('Creando tu borrador gratuito...');
+    setProgressText('Creando tu calendario de 24 días...');
 
     try {
-      const planType: DbPlanType =
-        mode === 'custom'
-          ? duration === 12
-            ? 'custom_12'
-            : 'custom_24'
-          : duration === 12
-            ? 'standard_12'
-            : 'standard_24';
+      const planType: DbPlanType = mode === 'custom' ? 'custom_24' : 'standard_24';
 
       const created = await createDraftCalendar({
         recipientName: cleanRecipient,
         senderName: cleanSender,
-        totalDays: duration,
         theme,
         planType,
       });
 
-      // Guardar puerta final y fecha de inicio elegidas
-      setProgressText('Configurando tema, fecha y puerta final...');
+      setProgressText('Configurando tema, fecha y puerta 24...');
       await updateCalendarMeta({
         editToken: created.edit_token,
         recipientName: cleanRecipient,
@@ -142,11 +129,9 @@ export function CreateCalendarPage() {
         pinCode: null,
       });
 
-      // Si eligió plantilla lista editable, precargar todos los días en Supabase
       if (mode === 'template') {
         const templateDays = buildTemplateDays(
           selectedTemplate,
-          duration,
           cleanRecipient,
           cleanSender
         );
@@ -158,7 +143,7 @@ export function CreateCalendarPage() {
             `Cargando plantilla editable (${Math.min(
               i + slice.length,
               templateDays.length
-            )} de ${templateDays.length} puertas)...`
+            )} de 24 puertas)...`
           );
           await Promise.all(
             slice.map((daySpec) =>
@@ -173,19 +158,7 @@ export function CreateCalendarPage() {
         }
       }
 
-      upsertSavedDraft({
-        id: created.id,
-        slug: created.slug,
-        editToken: created.edit_token,
-        orderCode: created.order_code,
-        recipientName: cleanRecipient,
-        senderName: cleanSender,
-        totalDays: duration,
-        theme,
-        status: 'draft',
-        updatedAt: new Date().toISOString(),
-      });
-
+      await refreshProfile();
       navigate(`/editar/${created.edit_token}`);
     } catch (err) {
       setErrorMsg(
@@ -198,19 +171,26 @@ export function CreateCalendarPage() {
     }
   };
 
+  if (authLoading || !user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p style={{ color: 'var(--text-secondary)' }}>Preparando tu cuenta...</p>
+      </div>
+    );
+  }
+
   return (
     <>
       <SnowCanvas />
       <ChristmasGarland />
 
       <div className="relative z-10 mx-auto max-w-[820px] px-4 pt-9 pb-16">
-        {/* Cabecera */}
         <div className="mb-6 flex items-center justify-between gap-3">
           <Link
-            to="/"
+            to="/mis-calendarios"
             className="soft-btn !px-3.5 !py-2 !text-[0.82rem] no-underline"
           >
-            ← Volver
+            ← Mis calendarios
           </Link>
           <span
             className="rounded-full px-3 py-1 text-[0.72rem] font-bold uppercase tracking-wider"
@@ -220,78 +200,23 @@ export function CreateCalendarPage() {
               color: 'var(--accent-strong)',
             }}
           >
-            Gratis · Sin registro
+            {BRAND_NAME} · 24 Días · {profile?.calendars_count ?? 0}/5 cupos
           </span>
         </div>
 
-        {/* Continuar mis borradores (localStorage) */}
-        {savedDrafts.length > 0 && (
-          <section
-            className="mb-7 rounded-2xl p-5 backdrop-blur-md"
-            style={{
-              background: 'var(--surface-glass)',
-              border: '1px solid var(--border-strong)',
-            }}
-          >
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h2
-                className="text-[1.08rem] font-semibold"
-                style={{ fontFamily: 'var(--font-serif)' }}
-              >
-                ✨ Continuar mis borradores en este navegador
-              </h2>
-              <span className="text-[0.75rem]" style={{ color: 'var(--text-muted)' }}>
-                {savedDrafts.length} guardado{savedDrafts.length > 1 ? 's' : ''}
-              </span>
-            </div>
-
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {savedDrafts.map((draft) => (
-                <div
-                  key={draft.editToken}
-                  className="flex items-center justify-between gap-3 rounded-xl px-3.5 py-3"
-                  style={{
-                    background: 'rgba(0,0,0,0.26)',
-                    border: '1px solid var(--border-subtle)',
-                  }}
-                >
-                  <div className="min-w-0">
-                    <div className="truncate text-[0.9rem] font-bold">
-                      Para {draft.recipientName}
-                    </div>
-                    <div
-                      className="text-[0.74rem]"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      {draft.orderCode} · {draft.totalDays} días ·{' '}
-                      {draft.status === 'published' ? 'Publicado' : 'Borrador'}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Link
-                      to={`/editar/${draft.editToken}`}
-                      className="primary-cta !px-3 !py-1.5 !text-[0.76rem] no-underline"
-                    >
-                      Abrir
-                    </Link>
-                    <button
-                      type="button"
-                      title="Quitar de esta lista"
-                      onClick={() => handleRemoveLocalDraft(draft.editToken)}
-                      className="grid h-7 w-7 place-items-center rounded-full bg-white/8 text-[0.75rem] opacity-70 hover:opacity-100"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+        {atLimit && (
+          <div className="mb-6 rounded-2xl border border-amber-400/50 bg-amber-950/50 p-4 text-[0.88rem] text-amber-100">
+            ⚠️ <strong>Límite alcanzado (5/5 calendarios):</strong> puedes eliminar un
+            borrador en{' '}
+            <Link to="/mis-calendarios" className="font-bold underline">
+              Mis calendarios
+            </Link>{' '}
+            para crear uno nuevo.
+          </div>
         )}
 
-        {/* Tarjeta principal del asistente */}
         <div
-          className="rounded-[28px] p-5 sm:p-8 shadow-[0_24px_70px_rgba(0,0,0,0.45)] backdrop-blur-md"
+          className="rounded-[28px] p-5 shadow-[0_24px_70px_rgba(0,0,0,0.45)] backdrop-blur-md sm:p-8"
           style={{
             background: 'var(--surface-glass)',
             border: '1px solid var(--border-subtle)',
@@ -302,21 +227,24 @@ export function CreateCalendarPage() {
               className="mb-2 text-[clamp(1.65rem,4vw,2.35rem)] font-medium leading-tight"
               style={{ fontFamily: 'var(--font-serif)' }}
             >
-              Crea tu calendario{' '}
+              Crea tu calendario de{' '}
               <em className="italic" style={{ color: 'var(--accent-strong)' }}>
-                en 1 minuto
+                24 días
               </em>
             </h1>
             <p className="text-[0.9rem]" style={{ color: 'var(--text-secondary)' }}>
-              Empieza gratis. Podrás editar fotos, vales, canciones y probar la vista previa
-              antes de pagar.
+              Empieza gratis. Edita fotos, vales y canciones y usa 1 crédito solo cuando
+              estés listo para publicar.
             </p>
           </div>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-6">
             {/* Paso 1: Plantilla vs Desde cero */}
             <div>
-              <label className="mb-2.5 block text-[0.82rem] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-strong)' }}>
+              <label
+                className="mb-2.5 block text-[0.82rem] font-bold uppercase tracking-wider"
+                style={{ color: 'var(--accent-strong)' }}
+              >
                 1. ¿Cómo prefieres empezar?
               </label>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -348,8 +276,8 @@ export function CreateCalendarPage() {
                     </span>
                   </div>
                   <p className="text-[0.8rem]" style={{ color: 'var(--text-secondary)' }}>
-                    Todas las puertas ya vienen escritas con ideas lindas y puedes cambiar
-                    textos y fotos a tu gusto.
+                    Las 24 puertas ya vienen redactadas con cariño y puedes editar textos y
+                    subir tus propias fotos.
                   </p>
                 </button>
 
@@ -370,8 +298,8 @@ export function CreateCalendarPage() {
                 >
                   <div className="mb-1 text-[1rem] font-bold">🎨 Personalizado desde cero</div>
                   <p className="text-[0.8rem]" style={{ color: 'var(--text-secondary)' }}>
-                    Puertas en blanco listas para que tú armes cada sorpresa paso a paso con
-                    ayuda de nuestro botón de ideas.
+                    24 puertas en blanco listas para que armes cada sorpresa con ayuda del
+                    botón de ideas rápidas.
                   </p>
                 </button>
               </div>
@@ -423,8 +351,11 @@ export function CreateCalendarPage() {
 
             {/* Paso 2: Nombres */}
             <div>
-              <label className="mb-2.5 block text-[0.82rem] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-strong)' }}>
-                2. ¿Para quién es este regalo?
+              <label
+                className="mb-2.5 block text-[0.82rem] font-bold uppercase tracking-wider"
+                style={{ color: 'var(--accent-strong)' }}
+              >
+                2. ¿Para quién es esta experiencia?
               </label>
               <div className="grid gap-3.5 sm:grid-cols-2">
                 <div>
@@ -478,74 +409,37 @@ export function CreateCalendarPage() {
               </div>
             </div>
 
-            {/* Paso 3: Duración y Fecha de inicio */}
+            {/* Paso 3: Fecha de inicio */}
             <div>
-              <label className="mb-2.5 block text-[0.82rem] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-strong)' }}>
-                3. Duración y fecha de inicio
+              <label
+                htmlFor="start-date-input"
+                className="mb-2 block text-[0.82rem] font-bold uppercase tracking-wider"
+                style={{ color: 'var(--accent-strong)' }}
+              >
+                3. Fecha de inicio (Día 1 de 24 · Hora Ecuador UTC-5)
               </label>
-              <div className="grid gap-3.5 sm:grid-cols-2">
-                <div className="grid grid-cols-2 gap-2.5">
-                  {([24, 12] as CalendarDuration[]).map((d) => {
-                    const active = duration === d;
-                    return (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => handleSelectDuration(d)}
-                        className="rounded-xl px-3.5 py-3 text-left transition-all"
-                        style={{
-                          background: active
-                            ? 'rgba(232,194,122,0.16)'
-                            : 'rgba(0,0,0,0.24)',
-                          border: active
-                            ? '2px solid var(--accent)'
-                            : '1px solid var(--border-subtle)',
-                        }}
-                      >
-                        <div className="text-[1rem] font-bold">{d} días</div>
-                        <div
-                          className="text-[0.74rem]"
-                          style={{ color: 'var(--text-secondary)' }}
-                        >
-                          {d === 24 ? '1 al 24 de dic' : '13 al 24 de dic'}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="start-date-input"
-                    className="mb-1.5 block text-[0.82rem] font-semibold"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Fecha de apertura (Día 1 · Hora Ecuador)
-                  </label>
-                  <input
-                    id="start-date-input"
-                    type="date"
-                    required
-                    value={startDate}
-                    onChange={(e) => {
-                      setDateTouched(true);
-                      setStartDate(e.target.value);
-                    }}
-                    className="w-full rounded-xl px-4 py-2.5 text-[0.94rem] outline-none"
-                    style={{
-                      background: 'rgba(0,0,0,0.32)',
-                      border: '1px solid var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                    }}
-                  />
-                </div>
-              </div>
+              <input
+                id="start-date-input"
+                type="date"
+                required
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full max-w-[280px] rounded-xl px-4 py-2.5 text-[0.94rem] outline-none"
+                style={{
+                  background: 'rgba(0,0,0,0.32)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
             </div>
 
-            {/* Paso 4: Tema visual y Estilo de puerta final */}
+            {/* Paso 4: Tema visual y Estilo de puerta 24 */}
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
-                <label className="mb-2.5 block text-[0.82rem] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-strong)' }}>
+                <label
+                  className="mb-2.5 block text-[0.82rem] font-bold uppercase tracking-wider"
+                  style={{ color: 'var(--accent-strong)' }}
+                >
                   4. Tema visual
                 </label>
                 <div className="flex flex-col gap-2">
@@ -575,7 +469,10 @@ export function CreateCalendarPage() {
                           {opt.label}
                         </span>
                         {active && (
-                          <span className="text-[0.76rem] font-bold" style={{ color: 'var(--accent-strong)' }}>
+                          <span
+                            className="text-[0.76rem] font-bold"
+                            style={{ color: 'var(--accent-strong)' }}
+                          >
                             Activo
                           </span>
                         )}
@@ -586,8 +483,11 @@ export function CreateCalendarPage() {
               </div>
 
               <div>
-                <label className="mb-2.5 block text-[0.82rem] font-bold uppercase tracking-wider" style={{ color: 'var(--accent-strong)' }}>
-                  5. Estilo de puerta final (Día {duration})
+                <label
+                  className="mb-2.5 block text-[0.82rem] font-bold uppercase tracking-wider"
+                  style={{ color: 'var(--accent-strong)' }}
+                >
+                  5. Estilo de puerta final (Día 24)
                 </label>
                 <div className="flex flex-col gap-2">
                   {DOOR24_STYLES.map((st) => {
@@ -636,12 +536,12 @@ export function CreateCalendarPage() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || atLimit}
               className="primary-cta w-full justify-center !py-4 !text-[1rem] disabled:opacity-60"
             >
               {submitting
                 ? progressText ?? 'Creando borrador...'
-                : 'Crear borrador gratis e ir al editor →'}
+                : 'Crear borrador de 24 días gratis →'}
             </button>
           </form>
         </div>

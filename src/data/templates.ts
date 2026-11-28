@@ -1,8 +1,4 @@
-import type {
-  CalendarDuration,
-  DbCalendarTheme,
-  DbExperienceType,
-} from '../types/calendar';
+import type { DbCalendarTheme, DbExperienceType } from '../types/calendar';
 
 export type TemplateId = 'pareja' | 'familia' | 'infantil';
 
@@ -1147,7 +1143,6 @@ function getInfantilDays(recipient: string, sender: string): RawTemplateDay[] {
 
 function getFinaleSpec(
   templateId: TemplateId,
-  duration: CalendarDuration,
   recipient: string,
   sender: string
 ): TemplateDaySpec {
@@ -1155,7 +1150,7 @@ function getFinaleSpec(
     return {
       experienceType: 'stories',
       payload: {
-        headerTag: `✨ Día ${duration} · Navidad en Familia`,
+        headerTag: '✨ Día 24 · Navidad en Familia',
         introText: `Llegamos al gran día, ${recipient}. Cada puerta guardó un abrazo y un recuerdo de lo mucho que significas para nuestra familia.`,
         reasons: [
           '🏠 Tu cariño que siempre nos hace sentir en casa.',
@@ -1172,7 +1167,7 @@ function getFinaleSpec(
     return {
       experienceType: 'stories',
       payload: {
-        headerTag: `🎅 Día ${duration} · ¡Llegó Navidad!`,
+        headerTag: '🎅 Día 24 · ¡Llegó Navidad!',
         introText: `¡Lo lograste, ${recipient}! Abriste todas las puertas mágicas hasta llegar a Nochebuena.`,
         reasons: [
           '⭐ Lo increíble y valiente que fuiste todo este año.',
@@ -1188,7 +1183,7 @@ function getFinaleSpec(
   return {
     experienceType: 'stories',
     payload: {
-      headerTag: `✨ Día ${duration} · Gran Final`,
+      headerTag: '✨ Día 24 · Gran Final',
       introText: `Llegamos a la última puerta, ${recipient}. Cada día de este calendario guardó un pedacito de nuestra historia.`,
       reasons: [
         '✨ La forma en la que iluminas cualquier lugar al que llegas.',
@@ -1203,7 +1198,6 @@ function getFinaleSpec(
 
 export function buildTemplateDays(
   templateId: TemplateId,
-  duration: CalendarDuration,
   recipientName: string,
   senderName: string
 ): Array<{ dayNumber: number; experienceType: DbExperienceType; payload: Record<string, unknown> }> {
@@ -1217,19 +1211,18 @@ export function buildTemplateDays(
         ? getInfantilDays(recipient, sender)
         : getParejaDays(recipient, sender);
 
-  const regularCount = duration - 1;
-  const selectedRegular = baseDays.slice(0, regularCount).map((item, idx) => ({
+  const selectedRegular = baseDays.slice(0, 23).map((item, idx) => ({
     dayNumber: idx + 1,
     experienceType: item.experienceType,
     payload: item.payload,
   }));
 
-  const finale = getFinaleSpec(templateId, duration, recipient, sender);
+  const finale = getFinaleSpec(templateId, recipient, sender);
 
   return [
     ...selectedRegular,
     {
-      dayNumber: duration,
+      dayNumber: 24,
       experienceType: finale.experienceType,
       payload: finale.payload,
     },

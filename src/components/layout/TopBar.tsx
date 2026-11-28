@@ -1,15 +1,12 @@
 import { THEME_OPTIONS } from '../../data/demoCalendar';
-import type { CalendarDuration, CalendarThemeId } from '../../types/calendar';
+import type { CalendarThemeId } from '../../types/calendar';
 
 interface TopBarProps {
   brandName: string;
   brandBadge: string;
   theme: CalendarThemeId;
   onThemeChange: (theme: CalendarThemeId) => void;
-  duration: CalendarDuration;
-  onDurationChange: (duration: CalendarDuration) => void;
   showThemePicker?: boolean;
-  showDurationToggle?: boolean;
   reactionCount: number;
   onOpenCreatorFeed: () => void;
   soundEnabled: boolean;
@@ -21,10 +18,7 @@ export function TopBar({
   brandBadge,
   theme,
   onThemeChange,
-  duration,
-  onDurationChange,
   showThemePicker = true,
-  showDurationToggle = true,
   reactionCount,
   onOpenCreatorFeed,
   soundEnabled,
@@ -105,43 +99,8 @@ export function TopBar({
         </div>
       )}
 
-      {/* Acciones: 12/24 días + Reacciones + Sonido */}
+      {/* Acciones: Reacciones + Sonido */}
       <div className="flex flex-wrap items-center gap-2">
-        {showDurationToggle && (
-          <div
-            className="inline-flex items-center rounded-full p-0.5"
-            style={{
-              background: 'rgba(0, 0, 0, 0.24)',
-              border: '1px solid var(--border-subtle)',
-            }}
-            role="group"
-            aria-label="Duración del calendario"
-          >
-            {([12, 24] as const).map((days) => {
-              const active = duration === days;
-              return (
-                <button
-                  key={days}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onDurationChange(days)}
-                  className="rounded-full px-2.5 py-1 text-[0.74rem] font-bold transition-all duration-200"
-                  style={
-                    active
-                      ? {
-                          background: 'var(--accent)',
-                          color: 'var(--accent-contrast)',
-                        }
-                      : { color: 'var(--text-secondary)' }
-                  }
-                >
-                  {days}d
-                </button>
-              );
-            })}
-          </div>
-        )}
-
         <button
           type="button"
           onClick={onOpenCreatorFeed}

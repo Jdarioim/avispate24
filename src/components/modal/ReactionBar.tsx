@@ -23,16 +23,29 @@ export function ReactionBar({
   onToast,
   onInputFocusChange,
 }: ReactionBarProps) {
-  const [draft, setDraft] = useState(savedReaction?.message ?? '');
+  const [selectedEmoji, setSelectedEmoji] = useState<string>(
+    savedReaction?.emoji ?? '❤️'
+  );
+  const [draft, setDraft] = useState('');
+  const [sentFlash, setSentFlash] = useState(false);
 
   useEffect(() => {
-    setDraft(savedReaction?.message ?? '');
-  }, [day, savedReaction?.message]);
+    setSelectedEmoji(savedReaction?.emoji ?? '❤️');
+    setDraft('');
+    setSentFlash(false);
+  }, [day, savedReaction?.emoji]);
+
+  const triggerSentFeedback = () => {
+    setSentFlash(true);
+    window.setTimeout(() => setSentFlash(false), 2600);
+  };
 
   const handleEmojiClick = (emoji: string) => {
     soundEngine.playChime();
-    onSaveReaction(day, { emoji });
-    onToast(`Reacción ${emoji} guardada en el Día ${day}`);
+    setSelectedEmoji(emoji);
+    onSaveReaction(day, { emoji, message: '' });
+    triggerSentFeedback();
+    onToast(`¡Reacción ${emoji} enviada!`);
   };
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
@@ -40,8 +53,10 @@ export function ReactionBar({
     const trimmed = draft.trim();
     if (!trimmed) return;
     soundEngine.playChime();
-    onSaveReaction(day, { message: trimmed });
-    onToast('💌 Tu respuesta llegó al tablero del creador');
+    onSaveReaction(day, { emoji: selectedEmoji, message: trimmed });
+    setDraft('');
+    triggerSentFeedback();
+    onToast('💌 ¡Reacción enviada!');
   };
 
   const isStories = variant === 'stories';
@@ -56,29 +71,29 @@ export function ReactionBar({
       style={{ borderColor: 'var(--border-subtle)' }}
     >
       <p
-        className="mb-2.5 text-center text-[0.78rem] font-semibold"
+        className="mb-2.5 text-center text-[0.76rem] font-medium"
         style={{ color: 'var(--text-muted)' }}
       >
-        Envía tu reacción al creador de este calendario
+        Envía una reacción o nota (puedes reaccionar las veces que quieras)
       </p>
 
       <div className="mb-2.5 flex justify-center gap-2.5">
         {REACTION_EMOJIS.map((emoji) => {
-          const isActive = savedReaction?.emoji === emoji;
+          const isActive = selectedEmoji === emoji;
           return (
             <button
               key={emoji}
               type="button"
               aria-label={`Reaccionar con ${emoji}`}
               onClick={() => handleEmojiClick(emoji)}
-              className="grid h-11 w-11 place-items-center rounded-full text-[1.35rem] transition-all duration-200 hover:scale-110"
+              className="grid h-11 w-11 place-items-center rounded-full text-[1.35rem] transition-all duration-200 hover:scale-110 active:scale-95"
               style={
                 isActive
                   ? {
                       background: 'rgba(232, 194, 122, 0.28)',
                       border: '1px solid var(--accent-strong)',
-                      transform: 'scale(1.16)',
-                      boxShadow: '0 0 18px rgba(232, 194, 122, 0.35)',
+                      transform: 'scale(1.1)',
+                      boxShadow: '0 0 18px rgba(232, 194, 122, 0.32)',
                     }
                   : {
                       background: 'rgba(255, 255, 255, 0.08)',
@@ -95,12 +110,12 @@ export function ReactionBar({
       <form className="flex gap-2" onSubmit={handleSubmit}>
         <input
           type="text"
-          maxLength={90}
+          maxLength={140}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onFocus={() => onInputFocusChange?.(true)}
           onBlur={() => onInputFocusChange?.(false)}
-          placeholder="Escribe una respuesta corta (ej. ¡Me encantó!)"
+          placeholder="Escribe una nota opcional (ej. ¡Me encantó!)"
           className="min-w-0 flex-1 rounded-full bg-black/25 px-3.5 py-2.5 text-[0.86rem] outline-none transition-colors focus:border-[var(--accent-strong)]"
           style={{
             border: '1px solid var(--border-subtle)',
@@ -119,10 +134,9 @@ export function ReactionBar({
         </button>
       </form>
 
-      {(savedReaction?.emoji || savedReaction?.message) && (
+      {sentFlash && (
         <div className="mt-2 text-center text-[0.8rem] font-semibold text-[#a8f0c6]">
-          ✓ Guardado para el creador: {savedReaction.emoji ?? ''}{' '}
-          {savedReaction.message ? `“${savedReaction.message}”` : ''}
+          ✓ ¡Reacción enviada! Puedes volver a reaccionar cuando quieras.
         </div>
       )}
     </div>

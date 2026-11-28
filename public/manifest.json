@@ -1,7 +1,7 @@
 {
-  "name": "24 Puertas Vivas · Calendario de Adviento",
-  "short_name": "24 Puertas",
-  "description": "Calendarios de adviento interactivos personalizados con fotos Polaroid, raspa y gana, vinilo musical y cartas selladas.",
+  "name": "Avíspate24 · Experiencia emocional diaria",
+  "short_name": "Avíspate24",
+  "description": "No vendemos un calendario, vendemos una experiencia emocional diaria de 24 puertas interactivas.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0c1324",

@@ -8,6 +8,7 @@ interface AdventBoardProps {
   openingDay: number | null;
   shakingDay: number | null;
   readyLabel?: string;
+  minimalStyle?: boolean;
   reactions: Record<number, DoorReaction>;
   onDoorClick: (door: CalendarDoor) => void;
 }
@@ -19,6 +20,7 @@ export function AdventBoard({
   openingDay,
   shakingDay,
   readyLabel,
+  minimalStyle = false,
   reactions,
   onDoorClick,
 }: AdventBoardProps) {
@@ -41,6 +43,7 @@ export function AdventBoard({
             isOpening={openingDay === door.day}
             isShaking={shakingDay === door.day}
             readyLabel={readyLabel}
+            minimalStyle={minimalStyle}
             reaction={reactions[door.day]}
             onDoorClick={onDoorClick}
           />

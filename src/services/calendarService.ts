@@ -1,11 +1,11 @@
 import imageCompression from 'browser-image-compression';
-import { BENTO_LAYOUT_12, BENTO_LAYOUT_24 } from '../data/demoCalendar';
+import { BENTO_LAYOUT_24 } from '../data/demoCalendar';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
   CalendarConfig,
   CalendarDoor,
-  CalendarDuration,
   CalendarThemeId,
+  DayReactionEntry,
   DbCalendarStatus,
   DbCalendarTheme,
   DbDoor24Style,
@@ -23,13 +23,46 @@ import type {
 } from '../types/calendar';
 
 /* ==========================================================================
-   TIPOS DE RESPUESTA DE RPC (SUPABASE)
+   TIPOS DE RESPUESTA DE RPC (SUPABASE · FASE 4 AVÍSPATE24)
    ========================================================================== */
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  full_name: string;
+  credits: number;
+  is_admin: boolean;
+  calendars_count: number;
+}
+
+export interface MyCalendarSummary {
+  id: string;
+  slug: string;
+  edit_token: string;
+  order_code: string;
+  recipient_name: string;
+  sender_name: string;
+  theme: DbCalendarTheme;
+  door24_style: DbDoor24Style;
+  start_date: string;
+  total_days: number;
+  status: DbCalendarStatus;
+  has_pin: boolean;
+  created_at: string;
+  filled_days_count: number;
+  reactions_count: number;
+}
+
+export interface PublishMyCalendarResult {
+  id: string;
+  slug: string;
+  status: DbCalendarStatus;
+  credits: number;
+}
 
 export interface CreateDraftCalendarInput {
   recipientName: string;
   senderName: string;
-  totalDays: CalendarDuration;
   theme?: DbCalendarTheme;
   planType?: DbPlanType;
 }
@@ -51,7 +84,7 @@ export interface PublicCalendarMeta {
   recipient_name: string;
   sender_name: string;
   start_date: string;
-  total_days: CalendarDuration;
+  total_days: number;
   has_pin: boolean;
 }
 
@@ -101,6 +134,7 @@ export interface EditableCalendarDayRow {
   payload: Record<string, unknown>;
   reaction_emoji: string | null;
   reaction_note: string | null;
+  reactions?: DayReactionEntry[];
   updated_at: string;
 }
 
@@ -109,6 +143,7 @@ export type GetCalendarForEditResponse =
   | {
       found: true;
       server_now_ec: string;
+      user_credits?: number;
       calendar: EditableCalendarMeta;
       days: EditableCalendarDayRow[];
     };
@@ -142,6 +177,7 @@ export interface ReactToDayResult {
   day_number: number;
   reaction_emoji: string | null;
   reaction_note: string | null;
+  reactions?: DayReactionEntry[];
   updated_at: string;
 }
 
@@ -159,13 +195,32 @@ export interface AdminCalendarListItem {
   edit_token: string;
   recipient_name: string;
   sender_name: string;
+  user_email?: string;
   plan_type: DbPlanType;
-  total_days: CalendarDuration;
+  total_days: number;
   status: DbCalendarStatus;
   theme?: DbCalendarTheme;
   start_date?: string;
   created_at: string;
   filled_days_count: number;
+}
+
+export interface AdminUserListItem {
+  id: string;
+  email: string;
+  full_name: string;
+  credits: number;
+  is_admin: boolean;
+  created_at: string;
+  calendars_count: number;
+  published_count: number;
+}
+
+export interface AdminAdjustCreditsResult {
+  id: string;
+  email: string;
+  full_name: string;
+  credits: number;
 }
 
 export function isDayPayloadFilled(
@@ -178,7 +233,9 @@ export function isDayPayloadFilled(
   const hasText = (val: unknown) => typeof val === 'string' && val.trim().length > 0;
   const hasArray = (val: unknown) =>
     Array.isArray(val) &&
-    val.some((item) => (typeof item === 'string' ? item.trim().length > 0 : Boolean(item)));
+    val.some((item) =>
+      typeof item === 'string' ? item.trim().length > 0 : Boolean(item)
+    );
 
   switch (experienceType) {
     case 'polaroid':
@@ -191,7 +248,12 @@ export function isDayPayloadFilled(
       return hasText(payload.prize ?? payload.couponText ?? payload.coupon_text);
     case 'vinyl':
       return (
-        hasText(payload.spotifyUrl ?? payload.spotify_url ?? payload.musicUrl ?? payload.youtubeUrl) ||
+        hasText(
+          payload.spotifyUrl ??
+            payload.spotify_url ??
+            payload.musicUrl ??
+            payload.youtubeUrl
+        ) ||
         hasArray(payload.phrases) ||
         hasText(payload.dedication ?? payload.message)
       );
@@ -210,7 +272,7 @@ export function isDayPayloadFilled(
 }
 
 /* ==========================================================================
-   MAPEO DE TEMAS Y PAYLOADS -> TIPOS FASE 1
+   MAPEO DE TEMAS Y PAYLOADS -> TIPOS UI
    ========================================================================== */
 
 export function dbThemeToUiTheme(theme: DbCalendarTheme): CalendarThemeId {
@@ -243,7 +305,9 @@ function asString(value: unknown, fallback = ''): string {
 
 function asStringArray(value: unknown, fallback: string[]): string[] {
   if (Array.isArray(value)) {
-    const clean = value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+    const clean = value.filter(
+      (item): item is string => typeof item === 'string' && item.trim().length > 0
+    );
     if (clean.length > 0) return clean;
   }
   return fallback;
@@ -296,7 +360,6 @@ export function formatUnlockDateLongEs(isoDate?: string): string {
 
 function mapPayloadToExperience(
   dayNumber: number,
-  totalDays: CalendarDuration,
   unlockDate: string,
   experienceType: DbExperienceType,
   payload: Record<string, unknown>,
@@ -361,7 +424,7 @@ function mapPayloadToExperience(
       ),
       whatsappMessage: asString(
         payload.whatsappMessage ?? payload.whatsapp_message,
-        `¡Acabo de abrir el Día ${dayNumber} de mi calendario y reclamo mi vale! ✨ ${prize}`
+        `¡Acabo de abrir el Día ${dayNumber} de mi calendario Avíspate24 y reclamo mi vale! ✨ ${prize}`
       ),
       whatsappPhone:
         asString(payload.whatsappPhone ?? payload.whatsapp_phone) || undefined,
@@ -383,7 +446,10 @@ function mapPayloadToExperience(
         payload.subtitle,
         'Presiona Play para bajar la aguja y escuchar tu dedicatoria musical.'
       ),
-      labelTop: asString(payload.labelTop, `DÍA · ${String(dayNumber).padStart(2, '0')}`),
+      labelTop: asString(
+        payload.labelTop,
+        `DÍA · ${String(dayNumber).padStart(2, '0')}`
+      ),
       labelBottom: asString(payload.labelBottom, '33⅓ RPM'),
       phrases: asStringArray(payload.phrases, [
         asString(
@@ -393,7 +459,10 @@ function mapPayloadToExperience(
         `“Gracias por compartir este año conmigo · ${sender} ❤️”`,
       ]),
       spotifyUrl: asString(
-        payload.spotifyUrl ?? payload.spotify_url ?? payload.musicUrl ?? payload.youtubeUrl,
+        payload.spotifyUrl ??
+          payload.spotify_url ??
+          payload.musicUrl ??
+          payload.youtubeUrl,
         'https://open.spotify.com'
       ),
     };
@@ -460,8 +529,8 @@ function mapPayloadToExperience(
       {
         kind: 'hero-number',
         bg: 'radial-gradient(circle at 50% 25%, #5c162b 0%, #190916 70%)',
-        number: totalDays,
-        headingPrefix: `${totalDays} puertas abiertas, `,
+        number: 24,
+        headingPrefix: '24 puertas abiertas, ',
         headingEmphasis: 'una sola historia',
         text: asString(
           payload.introText,
@@ -512,7 +581,6 @@ function mapPayloadToExperience(
     };
   }
 
-  // 'envelope' -> 'letter' (WaxLetterExperience)
   const fallbackBody = asString(
     payload.body ?? payload.message,
     `Hoy quise dejar esta carta guardada especialmente para ti, ${recipient}. Gracias por ser parte de mi vida.`
@@ -552,17 +620,17 @@ export function mapPublicCalendarToConfig(
   response: Extract<GetPublicCalendarResponse, { found: true }>
 ): MappedPublicCalendar {
   const { calendar: meta, days, server_now_ec, is_preview } = response;
-  const duration: CalendarDuration = meta.total_days === 12 ? 12 : 24;
-  const layoutSource = duration === 24 ? BENTO_LAYOUT_24 : BENTO_LAYOUT_12;
   const dayMap = new Map<number, PublicCalendarDayRow>(
     days.map((d) => [d.day_number, d])
   );
 
   const initialReactions: Record<number, DoorReaction> = {};
 
-  const doors: CalendarDoor[] = layoutSource.map((slot) => {
+  const doors: CalendarDoor[] = BENTO_LAYOUT_24.map((slot) => {
     const row = dayMap.get(slot.day);
-    const isUnlocked = Boolean(row?.is_unlocked && row.payload !== null && row.experience_type);
+    const isUnlocked = Boolean(
+      row?.is_unlocked && row.payload !== null && row.experience_type
+    );
 
     if (row && (row.reaction_emoji || row.reaction_note)) {
       const time = row.updated_at
@@ -596,7 +664,7 @@ export function mapPublicCalendarToConfig(
         thumb: '✨',
         shortLabel: `Día ${slot.day}`,
         tag: `Día ${slot.day} · Próximamente`,
-        isSpecialFinale: slot.day === duration,
+        isSpecialFinale: slot.day === 24,
         layout,
         experience: { type: 'locked' },
       };
@@ -604,7 +672,6 @@ export function mapPublicCalendarToConfig(
 
     const mapped = mapPayloadToExperience(
       slot.day,
-      duration,
       row.unlock_date,
       row.experience_type,
       row.payload,
@@ -618,7 +685,7 @@ export function mapPublicCalendarToConfig(
       thumb: mapped.thumb,
       shortLabel: mapped.shortLabel,
       tag: mapped.tag,
-      isSpecialFinale: slot.day === duration,
+      isSpecialFinale: slot.day === 24,
       layout,
       experience: mapped.experience,
     };
@@ -629,9 +696,9 @@ export function mapPublicCalendarToConfig(
   const config: CalendarConfig = {
     id: meta.id,
     slug: meta.slug,
-    brandName: `${duration} Puertas Vivas`,
-    brandBadge: is_preview ? 'Vista Previa' : 'Edición Real',
-    duration,
+    brandName: 'Avíspate24',
+    brandBadge: is_preview ? 'Vista Previa' : 'Avíspate24',
+    duration: 24,
     year,
     timezoneLabel: 'UTC-5 Hora Ecuador',
     defaultTheme: dbThemeToUiTheme(meta.theme),
@@ -642,13 +709,14 @@ export function mapPublicCalendarToConfig(
     unboxingEyebrow: `De parte de ${meta.sender_name}`,
     unboxingTitlePrefix: `Para ${meta.recipient_name} · `,
     unboxingTitleEmphasis: `Diciembre ${year}`,
-    unboxingSubtitle: `${duration} días de recuerdos, música, cartas y sorpresas interactivas creadas especialmente para ti.`,
+    unboxingSubtitle:
+      '24 días de recuerdos, música, cartas y sorpresas interactivas creadas especialmente para ti.',
     unboxingRecipient: `Para ${meta.recipient_name}`,
     unboxingInnerTitle: `¡Hola, ${meta.recipient_name}!`,
-    unboxingInnerSubtitle: `Tus ${duration} puertas te esperan`,
-    heroTitlePrefix: `El calendario de ${meta.recipient_name}, `,
-    heroTitleEmphasis: 'vivo en cada puerta',
-    heroSubtitle: `Un regalo de ${meta.sender_name}. Cada día a las 00:00 (hora Ecuador) se desbloquea una nueva experiencia táctil.`,
+    unboxingInnerSubtitle: 'Tus 24 puertas te esperan',
+    heroTitlePrefix: `Para ${meta.recipient_name}`,
+    heroTitleEmphasis: '',
+    heroSubtitle: `De ${meta.sender_name}`,
     doors,
   };
 
@@ -661,7 +729,7 @@ export function mapPublicCalendarToConfig(
 }
 
 /* ==========================================================================
-   WRAPPERS TIPADOS PARA LAS 7 FUNCIONES RPC
+   WRAPPERS TIPADOS PARA RPC DE SUPABASE (FASE 4)
    ========================================================================== */
 
 function requireSupabase() {
@@ -673,6 +741,20 @@ function requireSupabase() {
   return supabase;
 }
 
+export async function getMyProfile(): Promise<UserProfile> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc('get_my_profile');
+  if (error) throw new Error(error.message);
+  return data as UserProfile;
+}
+
+export async function listMyCalendars(): Promise<MyCalendarSummary[]> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc('list_my_calendars');
+  if (error) throw new Error(error.message);
+  return Array.isArray(data) ? (data as MyCalendarSummary[]) : [];
+}
+
 export async function createDraftCalendar(
   input: CreateDraftCalendarInput
 ): Promise<CreateDraftCalendarResult> {
@@ -680,14 +762,31 @@ export async function createDraftCalendar(
   const { data, error } = await client.rpc('create_draft_calendar', {
     p_recipient_name: input.recipientName,
     p_sender_name: input.senderName,
-    p_total_days: input.totalDays,
     p_theme: input.theme ?? 'gala',
-    p_plan_type:
-      input.planType ?? (input.totalDays === 12 ? 'standard_12' : 'standard_24'),
+    p_plan_type: input.planType ?? 'standard_24',
   });
 
   if (error) throw new Error(error.message);
   return data as CreateDraftCalendarResult;
+}
+
+export async function deleteMyDraft(calendarId: string): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client.rpc('delete_my_draft', {
+    p_calendar_id: calendarId,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function publishMyCalendar(
+  calendarId: string
+): Promise<PublishMyCalendarResult> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc('publish_my_calendar', {
+    p_calendar_id: calendarId,
+  });
+  if (error) throw new Error(error.message);
+  return data as PublishMyCalendarResult;
 }
 
 export async function getPublicCalendar(
@@ -793,6 +892,32 @@ export async function adminListCalendars(
 
   if (error) throw new Error(error.message);
   return Array.isArray(data) ? (data as AdminCalendarListItem[]) : [];
+}
+
+export async function adminListUsers(
+  search = ''
+): Promise<AdminUserListItem[]> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc('admin_list_users', {
+    p_search: search,
+  });
+
+  if (error) throw new Error(error.message);
+  return Array.isArray(data) ? (data as AdminUserListItem[]) : [];
+}
+
+export async function adminAdjustCredits(
+  userId: string,
+  delta: number
+): Promise<AdminAdjustCreditsResult> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc('admin_adjust_credits', {
+    p_user_id: userId,
+    p_delta: delta,
+  });
+
+  if (error) throw new Error(error.message);
+  return data as AdminAdjustCreditsResult;
 }
 
 /**
