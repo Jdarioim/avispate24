@@ -1,0 +1,845 @@
+/* ==========================================================================
+   ESTILOS 3D, GUIRNALDA, TABLERO BENTO Y EXPERIENCIAS INTERACTIVAS
+   ========================================================================== */
+
+/* Guirnalda superior */
+.garland-wrap {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 36px;
+  pointer-events: none;
+  z-index: 25;
+  overflow: hidden;
+}
+
+.garland-wire {
+  position: absolute;
+  top: -12px;
+  left: -2%;
+  width: 104%;
+  height: 28px;
+  border-bottom: 1.5px solid rgba(255, 232, 180, 0.25);
+  border-radius: 50%;
+}
+
+.garland-bulbs {
+  display: flex;
+  justify-content: space-around;
+  padding: 0 12px;
+  position: relative;
+  top: 6px;
+}
+
+.bulb {
+  width: 8px;
+  height: 11px;
+  border-radius: 50% 50% 45% 45%;
+  background: #ffe7a8;
+  box-shadow:
+    0 0 10px 2px rgba(255, 217, 128, 0.8),
+    0 0 22px 4px rgba(255, 193, 94, 0.35);
+  animation: twinkle 3.2s infinite ease-in-out;
+  position: relative;
+}
+
+.bulb::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 2px;
+  width: 4px;
+  height: 3px;
+  background: #473b2c;
+  border-radius: 1px;
+}
+
+.bulb:nth-child(3n) {
+  background: #ffcf87;
+  animation-duration: 2.6s;
+  animation-delay: 0.7s;
+}
+
+.bulb:nth-child(4n) {
+  background: #fff2cc;
+  animation-duration: 3.8s;
+  animation-delay: 1.4s;
+}
+
+.bulb:nth-child(5n) {
+  background: #f9a3a8;
+  box-shadow: 0 0 10px 2px rgba(249, 140, 152, 0.75);
+  animation-duration: 3s;
+  animation-delay: 0.3s;
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.48;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+/* Pantalla de Bienvenida (Unboxing con Sobre 3D y Sello de Cera) */
+.unboxing-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 35%, rgba(25, 34, 62, 0.94), rgba(8, 12, 24, 0.98));
+  backdrop-filter: blur(12px);
+  transition:
+    opacity 0.75s var(--ease-spring),
+    transform 0.75s var(--ease-spring),
+    visibility 0.75s;
+}
+
+.unboxing-overlay.is-hidden {
+  opacity: 0;
+  transform: scale(1.06);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.hero-envelope-scene {
+  perspective: 1100px;
+  width: min(350px, 88vw);
+  height: 230px;
+  position: relative;
+  cursor: pointer;
+  margin-bottom: 28px;
+}
+
+.hero-envelope {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  border-radius: 16px;
+  background: linear-gradient(155deg, #fbf3e4 0%, #ead6b5 100%);
+  box-shadow:
+    0 28px 65px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 244, 224, 0.5) inset;
+  transition: transform 0.45s var(--ease-spring);
+  overflow: visible;
+}
+
+.hero-envelope-scene:hover .hero-envelope {
+  transform: translateY(-5px) rotate(-0.6deg);
+}
+
+.hero-envelope::after {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border: 1px solid rgba(168, 128, 72, 0.35);
+  border-radius: 11px;
+  pointer-events: none;
+}
+
+.hero-ribbon {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 26px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, #b8842e, #f0cf85 45%, #c8943c);
+  opacity: 0.85;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.hero-envelope.opening .hero-ribbon {
+  opacity: 0;
+}
+
+.hero-flap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 128px;
+  transform-origin: top center;
+  transition: transform 0.75s var(--ease-spring);
+  z-index: 4;
+  filter: drop-shadow(0 6px 10px rgba(68, 36, 12, 0.22));
+}
+
+.hero-envelope.opening .hero-flap {
+  transform: rotateX(175deg);
+}
+
+.hero-inner-card {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  top: 24px;
+  height: 165px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #1b2847, #0e162a);
+  border: 1px solid rgba(232, 194, 122, 0.6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 16px;
+  z-index: 2;
+  opacity: 0;
+  transform: translateY(15px);
+  transition:
+    transform 0.7s var(--ease-spring) 0.25s,
+    opacity 0.5s ease 0.2s;
+}
+
+.hero-envelope.opening .hero-inner-card {
+  opacity: 1;
+  transform: translateY(-64px);
+}
+
+.wax-seal-btn {
+  position: absolute;
+  top: 102px;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #e13b4f 0%, #a5162b 58%, #6d0a1a 100%);
+  box-shadow:
+    0 8px 20px rgba(70, 5, 16, 0.55),
+    inset 0 2px 4px rgba(255, 190, 195, 0.45),
+    inset 0 -4px 8px rgba(56, 4, 12, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    transform 0.35s var(--ease-bounce),
+    opacity 0.35s ease;
+  animation: sealPulse 2.6s infinite ease-in-out;
+}
+
+.wax-seal-btn::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(247, 214, 152, 0.65);
+}
+
+.hero-envelope.opening .wax-seal-btn {
+  transform: translate(-50%, -50%) scale(1.35) rotate(20deg);
+  opacity: 0;
+}
+
+@keyframes sealPulse {
+  0%,
+  100% {
+    box-shadow:
+      0 8px 20px rgba(70, 5, 16, 0.55),
+      0 0 0 0 rgba(232, 194, 122, 0.45);
+  }
+  50% {
+    box-shadow:
+      0 8px 24px rgba(70, 5, 16, 0.6),
+      0 0 0 12px rgba(232, 194, 122, 0);
+  }
+}
+
+/* Botones principales y suaves */
+.primary-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 28px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f3d08b, #d89f3f);
+  color: #241206;
+  font-weight: 700;
+  font-size: 1rem;
+  box-shadow: 0 10px 30px rgba(232, 194, 122, 0.35);
+  transition:
+    transform 0.25s var(--ease-bounce),
+    box-shadow 0.25s ease;
+}
+
+.primary-cta:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 14px 36px rgba(232, 194, 122, 0.48);
+}
+
+.primary-cta:active {
+  transform: scale(0.97);
+}
+
+.soft-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+
+.soft-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  transform: translateY(-1px);
+}
+
+.soft-btn.is-accent {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: transparent;
+}
+
+/* Tablero Asimétrico Bento ("Tablero Vivo") */
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(82px, 20vw);
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .bento-grid {
+    grid-auto-rows: 112px;
+    gap: 13px;
+  }
+}
+
+@media (min-width: 820px) {
+  .bento-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-auto-rows: 122px;
+    gap: 14px;
+  }
+}
+
+.door-slot {
+  grid-column: var(--c4) / span var(--w);
+  grid-row: var(--r4) / span var(--h);
+  perspective: 1000px;
+  position: relative;
+}
+
+@media (min-width: 820px) {
+  .door-slot {
+    grid-column: var(--c6) / span var(--w);
+    grid-row: var(--r6) / span var(--h);
+  }
+}
+
+.door-btn {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+  padding: 0;
+  text-align: left;
+  transform-style: preserve-3d;
+  outline: none;
+}
+
+.door-btn:focus-visible {
+  box-shadow: 0 0 0 3px var(--accent-strong);
+}
+
+.door-cavity {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  isolation: isolate;
+  transform: translateZ(0);
+  border-radius: 16px;
+  background: var(--door-inner);
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 6px 20px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  overflow: hidden;
+  text-align: center;
+}
+
+.cavity-glow {
+  position: absolute;
+  inset: -20%;
+  background: radial-gradient(circle, rgba(246, 217, 156, 0.36) 0%, transparent 65%);
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.door-btn.is-opening .cavity-glow,
+.door-btn.is-opened .cavity-glow {
+  opacity: 1;
+}
+
+.cavity-reaction-pill {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 4;
+  background: rgba(15, 22, 42, 0.88);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 0.8rem;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+  animation: popIn 0.35s var(--ease-bounce);
+}
+
+.door-leaf {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: 16px;
+  transform: translateZ(2px);
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  transition:
+    transform 0.72s var(--ease-spring),
+    box-shadow 0.3s ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 236, 198, 0.16);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.door-btn[data-variant='a'] .door-leaf {
+  background: var(--door-a);
+  color: var(--door-text);
+}
+.door-btn[data-variant='b'] .door-leaf {
+  background: var(--door-b);
+  color: var(--door-b-text, var(--door-text));
+}
+.door-btn[data-variant='c'] .door-leaf {
+  background: var(--door-c);
+  color: var(--door-text);
+}
+.door-btn[data-variant='d'] .door-leaf {
+  background: var(--door-d);
+  color: var(--door-text);
+}
+
+.door-btn[data-variant='c'] .door-leaf::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 233, 185, 0.14) 1px, transparent 1px);
+  background-size: 14px 14px;
+  pointer-events: none;
+}
+
+.door-btn[data-variant='a'] .door-leaf::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1px dashed rgba(255, 232, 186, 0.16);
+  border-radius: 11px;
+  pointer-events: none;
+}
+
+.door-btn[data-status='ready'] .door-leaf {
+  border-color: rgba(246, 217, 156, 0.7);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.35),
+    0 0 18px rgba(232, 194, 122, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.door-btn[data-status='ready']:hover .door-leaf {
+  transform: translateZ(2px) perspective(900px) rotateY(-14deg);
+  box-shadow:
+    12px 14px 28px rgba(0, 0, 0, 0.45),
+    0 0 24px rgba(232, 194, 122, 0.4);
+}
+
+.door-btn[data-status='ready'] .door-leaf::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -130%;
+  width: 70%;
+  height: 100%;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 244, 214, 0.28) 50%, transparent 80%);
+  animation: sheenSweep 4.2s infinite ease-in-out;
+  pointer-events: none;
+}
+
+@keyframes sheenSweep {
+  0%,
+  62% {
+    left: -130%;
+  }
+  100% {
+    left: 160%;
+  }
+}
+
+.door-btn.is-opening .door-leaf {
+  transform: translateZ(2px) perspective(950px) rotateY(-112deg);
+}
+
+.door-btn.is-opened .door-leaf {
+  z-index: 1;
+  transform: translateZ(-2px) perspective(950px) rotateY(-102deg);
+  opacity: 0.26;
+  pointer-events: none;
+}
+
+.door-btn.is-opened:hover .door-cavity {
+  border-color: var(--accent-strong);
+  transform: translateY(-2px);
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.door-btn.is-shaking {
+  animation: doorShake 0.42s ease-in-out;
+}
+
+@keyframes doorShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px) rotate(-1.5deg);
+  }
+  40% {
+    transform: translateX(6px) rotate(1.5deg);
+  }
+  60% {
+    transform: translateX(-4px) rotate(-1deg);
+  }
+  80% {
+    transform: translateX(4px) rotate(1deg);
+  }
+}
+
+/* Puerta Especial Gran Final (24 o 12) */
+.door-btn[data-special='finale'] .door-leaf {
+  background: var(--door-24);
+  color: var(--door-24-text);
+  border: 1.5px solid #fff0c2;
+  box-shadow:
+    0 12px 32px rgba(212, 157, 57, 0.35),
+    inset 0 2px 6px rgba(255, 255, 255, 0.55);
+}
+
+.ribbon-v,
+.ribbon-h {
+  position: absolute;
+  background: linear-gradient(180deg, #b81d33, #820f20);
+  box-shadow: 0 2px 8px rgba(70, 6, 18, 0.35);
+  pointer-events: none;
+}
+
+.ribbon-v {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 18px;
+  transform: translateX(-50%);
+}
+
+.ribbon-h {
+  left: 0;
+  right: 0;
+  top: 46%;
+  height: 18px;
+  transform: translateY(-50%);
+}
+
+.bow-svg {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  width: clamp(66px, 12vw, 96px);
+  transform: translate(-50%, -52%);
+  filter: drop-shadow(0 6px 10px rgba(78, 12, 20, 0.35));
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  background: rgba(5, 8, 18, 0.82);
+  backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  animation: fadeIn 0.25s ease forwards;
+}
+
+.modal-card {
+  position: relative;
+  width: min(520px, 100%);
+  max-height: 92dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-radius: 26px;
+  background: linear-gradient(165deg, var(--surface-elevated), var(--surface-card));
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+  padding: 20px 18px 22px;
+  animation: modalPopIn 0.38s var(--ease-spring) forwards;
+}
+
+.modal-card.is-stories {
+  width: min(440px, 100%);
+  height: min(760px, 92dvh);
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #0c1020;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Experiencia 1: Polaroid 3D */
+.polaroid-stage {
+  perspective: 1200px;
+  width: min(300px, 100%);
+  height: 360px;
+  margin: 0 auto 14px;
+  cursor: pointer;
+}
+
+.polaroid-card {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.82s var(--ease-spring);
+}
+
+.polaroid-card.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.polaroid-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background: #fbf7ef;
+  border-radius: 6px;
+  padding: 15px 15px 54px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+}
+
+.polaroid-back {
+  transform: rotateY(180deg);
+  padding: 24px 22px;
+  justify-content: space-between;
+  background:
+    repeating-linear-gradient(
+      transparent,
+      transparent 30px,
+      rgba(165, 130, 95, 0.16) 31px
+    ),
+    #f8f1e2;
+  color: #3b2420;
+}
+
+/* Experiencia 2: Cupón Raspa y Gana */
+.coupon-underneath::before,
+.coupon-underneath::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface-card);
+  transform: translateY(-50%);
+}
+
+.coupon-underneath::before {
+  left: -12px;
+}
+
+.coupon-underneath::after {
+  right: -12px;
+}
+
+/* Experiencia 3: Vinilo interactivo */
+.vinyl-disc {
+  width: 204px;
+  height: 204px;
+  border-radius: 50%;
+  position: relative;
+  background: radial-gradient(
+    circle at center,
+    #161616 0%,
+    #161616 32%,
+    #242424 33%,
+    #121212 35%,
+    #202020 42%,
+    #111111 45%,
+    #222222 54%,
+    #101010 58%,
+    #202020 68%,
+    #111111 72%,
+    #262626 84%,
+    #121212 90%,
+    #2b2b2b 97%,
+    #0c0c0c 100%
+  );
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.7),
+    0 0 0 2px rgba(255, 255, 255, 0.08);
+  animation: spinVinyl 6s linear infinite;
+  animation-play-state: paused;
+  transform: translateX(-14px);
+}
+
+.vinyl-disc.is-playing {
+  animation-play-state: running;
+}
+
+.vinyl-disc::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 20deg,
+    transparent 0deg,
+    rgba(255, 255, 255, 0.14) 38deg,
+    transparent 75deg,
+    transparent 180deg,
+    rgba(255, 232, 180, 0.13) 220deg,
+    transparent 265deg
+  );
+  pointer-events: none;
+}
+
+@keyframes spinVinyl {
+  from {
+    transform: translateX(-14px) rotate(0deg);
+  }
+  to {
+    transform: translateX(-14px) rotate(360deg);
+  }
+}
+
+.tonearm {
+  position: absolute;
+  top: 24px;
+  right: 26px;
+  width: 30px;
+  height: 138px;
+  transform-origin: 15px 15px;
+  transform: rotate(-28deg);
+  transition: transform 0.75s var(--ease-spring);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.tonearm.is-playing {
+  transform: rotate(16deg);
+}
+
+/* Experiencia 4: Carta Viva */
+.letter-paper {
+  animation: slidePaperUp 0.65s var(--ease-spring);
+}
+
+@keyframes slidePaperUp {
+  from {
+    opacity: 0;
+    transform: translateY(40px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Experiencia 5: Stories */
+.story-content {
+  animation: fadeSlideUp 0.45s var(--ease-spring);
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes popIn {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-pop-in {
+  animation: popIn 0.45s var(--ease-bounce);
+}

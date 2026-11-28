@@ -1,0 +1,100 @@
+/* ==========================================================================
+   DESIGN TOKENS Y TEMAS VISUALES (3 PALETAS EN VIVO - REFERENCIA EXACTA)
+   ========================================================================== */
+:root {
+  --font-serif: 'Fraunces', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-hand: 'Caveat', cursive;
+
+  /* Transiciones suaves */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Tema 1 por defecto: Noche Dorada */
+  --bg-base: #0c1324;
+  --bg-radial-1: #1a2748;
+  --bg-radial-2: #241326;
+  --surface-glass: rgba(18, 28, 52, 0.72);
+  --surface-card: #141e36;
+  --surface-elevated: #1b2847;
+  --text-primary: #fbf6ec;
+  --text-secondary: #c7bfd4;
+  --text-muted: #8b95b3;
+  --accent: #e8c27a;
+  --accent-strong: #f6d99c;
+  --accent-contrast: #121728;
+  --secondary-accent: #8e2443;
+  --border-subtle: rgba(232, 194, 122, 0.2);
+  --border-strong: rgba(232, 194, 122, 0.55);
+
+  /* Paleta de puertas (4 variantes armónicas) */
+  --door-a: linear-gradient(145deg, #1b2a4d, #111b34);
+  --door-b: linear-gradient(145deg, #5e1d35, #3a1021);
+  --door-c: linear-gradient(145deg, #24355d, #172342);
+  --door-d: linear-gradient(145deg, #2c203f, #1b142b);
+  --door-text: #f7e6c4;
+  --door-inner: radial-gradient(circle at center, #2d243b, #0c1324);
+  --door-24: linear-gradient(135deg, #d8a74a 0%, #f5d896 48%, #b98229 100%);
+  --door-24-text: #3a170c;
+  --board-frame: rgba(10, 16, 32, 0.65);
+  --shadow-glow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* Tema 2: Navidad Clásica */
+html[data-theme='clasica'] {
+  --bg-base: #4a0c19;
+  --bg-radial-1: #7c172b;
+  --bg-radial-2: #340711;
+  --surface-glass: rgba(74, 12, 25, 0.78);
+  --surface-card: #5e1122;
+  --surface-elevated: #74182c;
+  --text-primary: #fbf4e8;
+  --text-secondary: #f0d7c9;
+  --text-muted: #d2a49c;
+  --accent: #e9b95a;
+  --accent-strong: #fde09b;
+  --accent-contrast: #420b16;
+  --secondary-accent: #1d5c42;
+  --border-subtle: rgba(251, 244, 232, 0.2);
+  --border-strong: rgba(233, 185, 90, 0.65);
+
+  --door-a: linear-gradient(145deg, #981b32, #6f1022);
+  --door-b: linear-gradient(145deg, #fbf4e8, #ecdac0);
+  --door-c: linear-gradient(145deg, #7c1428, #550b19);
+  --door-d: linear-gradient(145deg, #215740, #133929);
+  --door-text: #fbf4e8;
+  --door-b-text: #6e1123;
+  --door-inner: radial-gradient(circle at center, #3b0813, #1e0309);
+  --door-24: linear-gradient(135deg, #dfab48 0%, #fce3a2 50%, #bb8222 100%);
+  --door-24-text: #4a0c19;
+  --board-frame: rgba(45, 5, 14, 0.6);
+}
+
+/* Tema 3: Bosque Esmeralda */
+html[data-theme='bosque'] {
+  --bg-base: #0b261d;
+  --bg-radial-1: #164937;
+  --bg-radial-2: #071913;
+  --surface-glass: rgba(11, 38, 29, 0.78);
+  --surface-card: #12392c;
+  --surface-elevated: #1a4c3b;
+  --text-primary: #faf5ea;
+  --text-secondary: #cbe2d6;
+  --text-muted: #8fb4a2;
+  --accent: #e6b963;
+  --accent-strong: #f8dda0;
+  --accent-contrast: #0a2219;
+  --secondary-accent: #a62b3b;
+  --border-subtle: rgba(230, 185, 99, 0.22);
+  --border-strong: rgba(230, 185, 99, 0.6);
+
+  --door-a: linear-gradient(145deg, #1b5440, #103729);
+  --door-b: linear-gradient(145deg, #143f30, #0c2a20);
+  --door-c: linear-gradient(145deg, #8f2232, #61121e);
+  --door-d: linear-gradient(145deg, #245f4a, #154031);
+  --door-text: #faf5ea;
+  --door-inner: radial-gradient(circle at center, #0a241b, #05130e);
+  --door-24: linear-gradient(135deg, #d8a547 0%, #f7dc9b 50%, #b57e22 100%);
+  --door-24-text: #163024;
+  --board-frame: rgba(6, 22, 16, 0.62);
+}

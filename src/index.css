@@ -1,0 +1,36 @@
+@import "tailwindcss";
+@import "./styles/themes.css";
+@import "./styles/animations.css";
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    font-family: var(--font-sans);
+    color: var(--text-primary);
+    background-color: var(--bg-base);
+    background-image:
+      radial-gradient(circle at 18% 12%, var(--bg-radial-1) 0%, transparent 55%),
+      radial-gradient(circle at 85% 82%, var(--bg-radial-2) 0%, transparent 55%);
+    background-attachment: fixed;
+    overflow-x: hidden;
+    transition: background-color 0.55s ease, color 0.35s ease;
+  }
+
+  button {
+    font-family: inherit;
+    cursor: pointer;
+    border: none;
+    background: none;
+    color: inherit;
+  }
+}
